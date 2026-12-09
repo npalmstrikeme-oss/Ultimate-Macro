@@ -680,7 +680,6 @@ SystemHwnds[version_text.Hwnd] := true
 global UpdateLabel := MainGui.Add("Text", "x372 y12 w218 h25 Right 0x200 Background0A0A0A", "Check for updates")
 UpdateLabel.OnEvent("Click", (*) => Updater.OnClick())
 SystemHwnds[UpdateLabel.Hwnd] := true
-RegisterHover(UpdateLabel, "0A0A0A", "71717A", "0A0A0A", "FFFFFF", "Norm", "Norm")
 Updater.Init(UpdateLabel)
 
 MainGui.SetFont("s11 w400 cFFFFFF", "Marlett")
@@ -705,7 +704,7 @@ global HoverTab := []
 global TabCtrl  := []
 global HoverEffect := []
 global HoverMeta := Map()
-
+RegisterHover(UpdateLabel, "0A0A0A", "71717A", "0A0A0A", "FFFFFF", "Norm", "Norm")
 RegisterHover(ctrl, bg := "1E1E24", fg := "FFFFFF", hoverBg := "0E0E11", hoverFg := "FFFFFF", normW := "Norm", hoverW := "Bold") {
     global HoverEffect, HoverMeta
     HoverEffect.Push(ctrl)
