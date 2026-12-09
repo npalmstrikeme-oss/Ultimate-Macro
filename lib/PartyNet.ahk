@@ -38,6 +38,7 @@ class PartyNet {
     static CurlPid := 0
     static LastId := ""
     static LastData := 0
+    static LastSend := 0
     static LastConnect := 0
     static BootTime := 0
     static ReconnectDelay := 1000
@@ -99,6 +100,12 @@ class PartyNet {
         this.PollTimer := ObjBindMethod(this, "Poll")
         SetTimer(this.PollTimer, 100)
         this.Active := true
+        ; Messages sent before the stream opens are never delivered to us, so don't announce until it is up.
+        openBy := A_TickCount + 4000
+        while (!this.Connected && A_TickCount < openBy) {
+            Sleep(50)
+            this.Poll()
+        }
         return true
     }
 
@@ -127,6 +134,7 @@ class PartyNet {
             return false
         data := RegExReplace(data, "[|\r\n]", "/")
         this.Seq += 1
+        this.LastSend := A_TickCount
         body := "UM1|" this.Id "|" this.Name "|" this.Role "|" this.Seq "|" type "|" data
         return this._Publish(body "|" this._Hash(body, this.Key))
     }
@@ -135,6 +143,14 @@ class PartyNet {
         this.Phase := phase
         this.PhaseCycle := cycle
         return this.Send("st", phase "," cycle)
+    }
+
+    ; Peers only learn our state from messages they were connected for, so repeat it while idle.
+    ; A lost or early announcement would otherwise leave the other side waiting forever.
+    static Heartbeat() {
+        if (this.Phase = "" || A_TickCount - this.LastSend < 8000)
+            return
+        this.Announce(this.Phase, this.PhaseCycle)
     }
 
     static FindPeer(role) {
@@ -187,6 +203,7 @@ class PartyNet {
         try {
             this._ReadStream()
             this._Supervise()
+            this.Heartbeat()
         } catch as err {
             this.LastError := err.Message
         } finally {
