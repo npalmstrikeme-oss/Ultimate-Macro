@@ -2827,9 +2827,8 @@ global Tab1_Section1 := MainGui.Add("Text", "x38 y96 w200 h16 Background16161A",
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab1_Lbl1 := MainGui.Add("Text", "x38 y119 w56 h18 Background16161A", "Strategy")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global Strategy1Ctrl := MainGui.Add("Edit", "x98 y117 w388 h22 -E0x200 +Border Background0E0E11 vStrategy1", Strategy1Path)
+global Strategy1Ctrl := MainGui.Add("Edit", "x98 y117 w388 h22 -E0x200 +Border +ReadOnly Background0E0E11 vStrategy1", StratDisplayName(Strategy1Path))
 SetEditPadding(Strategy1Ctrl, 8)
-Strategy1Ctrl.OnEvent("Change", SaveStrat1)
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
 global Tab1_Btn1 := MainGui.Add("Text", "x492 y117 w60 h22 +Border 0x200 Center Background1E1E24", "Browse")
 Tab1_Btn1.OnEvent("Click", SelectStrat1)
@@ -4146,17 +4145,14 @@ SelectStrat1(ctrl, *) {
     global Strategy1Path
     defaultDir := DirExist(A_ScriptDir "\Strategies") ? A_ScriptDir "\Strategies" : A_ScriptDir
     targDir := defaultDir
-    if (Strategy1Ctrl.Value) {
-        SplitPath(Strategy1Ctrl.Value, , &parentDir) 
-        targDir := parentDir
+    if (Strategy1Path != "") {
+        SplitPath(Strategy1Path, , &parentDir)
+        if (DirExist(parentDir))
+            targDir := parentDir
     }
     f := FileSelect("3", targDir, "Select strategy file 1", "Strategy (*.strat)")
-    if (f != "") {
-        Strategy1Ctrl.Value := f
-        Strategy1Path := f
-        IniWrite(f, SettingsFile, "Options", "Strategy1")
-        LoadStrategyFile(f)
-    }
+    if (f != "")
+        SetStrategy1(f)
 }
 ClearStrat1(ctrl, *) {
     global Strategy1Path
@@ -4166,10 +4162,8 @@ ClearStrat1(ctrl, *) {
     try UpdateModifierUI("")
 }
 EditStrat1(ctrl, *) {
-    global Strategy1Path, Strategy1Ctrl
-    stratFile := Trim(Strategy1Ctrl.Value)
-    if (stratFile = "")
-        stratFile := Strategy1Path
+    global Strategy1Path
+    stratFile := Trim(Strategy1Path)
     if (stratFile = "" || !FileExist(stratFile)) {
         ModernMsgBox("Warning", "No valid strategy file is selected to edit.", "OK", "WARNING")
         return
@@ -4179,12 +4173,21 @@ EditStrat1(ctrl, *) {
         ModernMsgBox("Error", "Could not open strategy file:`n" e.Message, "OK", "WARNING")
     }
 }
-SaveStrat1(ctrl, *) {
-    global Strategy1Path, Strategy1Ctrl
-    Strategy1Path := Strategy1Ctrl.Text
-    IniWrite(Strategy1Ctrl.Text, SettingsFile, "Options", "Strategy1")
-    if (Strategy1Path != "" && FileExist(Strategy1Path)) {
-        try LoadStrategyFile(Strategy1Path)
+; The box shows only the strategy's name; Strategy1Path keeps the real location.
+StratDisplayName(path) {
+    if (Trim(path) = "")
+        return ""
+    SplitPath(path, , , , &name)
+    return name
+}
+
+SetStrategy1(path) {
+    global Strategy1Path, Strategy1Ctrl, SettingsFile
+    Strategy1Path := path
+    Strategy1Ctrl.Value := StratDisplayName(path)
+    IniWrite(path, SettingsFile, "Options", "Strategy1")
+    if (path != "" && FileExist(path)) {
+        try LoadStrategyFile(path)
     }
 }
 
@@ -4520,7 +4523,7 @@ StartStrategy(*) {
         if (!guiValid)
             return
 
-        stratFile := Trim(Strategy1Ctrl.Value)
+        stratFile := Trim(Strategy1Path)
         IniWrite(stratFile, SettingsFile, "Options", "Strategy1")
 
         if (stratFile == "" || !FileExist(stratFile)) {
@@ -5811,8 +5814,8 @@ OnSaveModifiersBtnClick(*) {
 }
 
 SaveModifiersToStrategyFile(modStr) {
-    global Strategy1Ctrl, Strategy1Path, SettingsFile
-    stratPath := (IsSet(Strategy1Ctrl) && Strategy1Ctrl.Value != "") ? Strategy1Ctrl.Value : Strategy1Path
+    global Strategy1Path, SettingsFile
+    stratPath := Strategy1Path
     if (stratPath != "" && FileExist(stratPath)) {
         try IniWrite(modStr, stratPath, "Settings", "modifiers")
     }

@@ -387,11 +387,9 @@ StopRecord(*) {
         return
     }
 
-    LogToConsole("Strategy saved: " filePath)
-    Strategy1Ctrl.Value := filePath
-    if (Strategy1Path != filePath)
-        SaveStrat1(Strategy1Ctrl)
-    ModernMsgBox("Strategy Saved", "Your recording was saved and selected as the current strategy:`n" filePath, "OK")
+    LogToConsole("Strategy saved: " StratDisplayName(filePath))
+    SetStrategy1(filePath)
+    ModernMsgBox("Strategy Saved", "Your recording was saved and selected as the current strategy:`n" StratDisplayName(filePath), "OK")
 }
 
 RecordUpdateStatus(*) {
