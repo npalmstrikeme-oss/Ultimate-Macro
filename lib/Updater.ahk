@@ -11,6 +11,7 @@ class Updater {
     static Repo := "npalmstrikeme-oss/Ultimate-Macro"
     static Branch := "main"
     static Latest := ""
+    static Ref := ""
     static Notes := ""
     static Available := false
     static Busy := false
@@ -81,6 +82,7 @@ class Updater {
         this._ShowState("Checking...")
         error := ""
         try {
+            this.Ref := this._CommitSha()
             info := JSON.parse(this._Fetch(this._RawUrl("version.json")))
             latest := Trim(info["version"])
             if (!RegExMatch(latest, "^\d+(\.\d+){1,3}$"))
@@ -122,6 +124,7 @@ class Updater {
         error := ""
         try {
             this._Status("Comparing files with GitHub...")
+            this.Ref := this._CommitSha()
             files := this._Plan()
             if (files.Length = 0)
                 throw Error("Every file is already up to date.")
@@ -164,7 +167,7 @@ class Updater {
 
     ; Files that differ from the repository, as [{path, sha}].
     static _Plan() {
-        text := this._Fetch("https://api.github.com/repos/" this.Repo "/git/trees/" this.Branch "?recursive=1")
+        text := this._Fetch("https://api.github.com/repos/" this.Repo "/git/trees/" this.Ref "?recursive=1")
         if (RegExMatch(text, '"truncated"\s*:\s*true'))
             throw Error("The file list from GitHub is incomplete.")
         files := []
@@ -198,12 +201,20 @@ class Updater {
         return true
     }
 
+    ; The raw file host caches by path for minutes, so everything is read at one exact commit instead of the branch.
+    static _CommitSha() {
+        sha := Trim(this._Fetch("https://api.github.com/repos/" this.Repo "/commits/" this.Branch, "application/vnd.github.sha"))
+        if (!RegExMatch(sha, "^[0-9a-f]{40}$"))
+            throw Error("GitHub returned an unexpected commit id.")
+        return sha
+    }
+
     static _RawUrl(path) {
-        url := "https://raw.githubusercontent.com/" this.Repo "/" this.Branch "/"
+        url := "https://raw.githubusercontent.com/" this.Repo "/" this.Ref "/"
         parts := []
         for part in StrSplit(path, "/")
             parts.Push(this._Encode(part))
-        return url Join(parts, "/") "?t=" A_TickCount
+        return url Join(parts, "/")
     }
 
     static _Encode(text) {
@@ -219,19 +230,20 @@ class Updater {
         return out
     }
 
-    static _Fetch(url) {
+    static _Fetch(url, accept := "") {
         tmp := A_Temp "\UM_fetch_" A_TickCount ".tmp"
         try {
-            this._Curl(url, tmp, 30)
+            this._Curl(url, tmp, 30, accept)
             return FileRead(tmp, "UTF-8")
         } finally {
             try FileDelete(tmp)
         }
     }
 
-    static _Curl(url, dest, maxSeconds) {
+    static _Curl(url, dest, maxSeconds, accept := "") {
         cmd := '"' A_WinDir '\System32\curl.exe" -fsSL --retry 2 --connect-timeout 10 --max-time ' maxSeconds
-            . ' -H "User-Agent: UltimateMacro-Updater" -H "Cache-Control: no-cache" -o "' dest '" "' url '"'
+            . ' -H "User-Agent: UltimateMacro-Updater" -H "Cache-Control: no-cache"'
+            . (accept != "" ? ' -H "Accept: ' accept '"' : "") ' -o "' dest '" "' url '"'
         code := RunWait(cmd, , "Hide")
         if (code != 0 || !FileExist(dest))
             throw Error("Download failed (curl exit code " code "). Check your internet connection.")
