@@ -1,0 +1,45 @@
+# Ultimate Macro | TDS
+
+An AutoHotkey v2 macro for Roblox Tower Defense Simulator.
+
+## Run
+
+Double-click `Run.bat`. The bundled `submacros\AutoHotkey64.exe` runs `Main.ahk`, so nothing needs to be installed.
+
+Requirements: Windows 10 or later, Roblox in windowed mode, Windows display scale at 100% (96 DPI).
+
+## Features
+
+- **Main**: run a `.strat` strategy, strategy modifiers, timescale, map selection.
+- **Record**: record a strategy live in Roblox with configurable hotkeys.
+- **Party**: run several accounts together (see below).
+- **Discord**: webhook reports and pings.
+- **Settings**: keybinds, delays, VIP server and VIP Map Select.
+- **Tools**: standalone Auto Spin, Open Consumables, and Auto Skip tools.
+
+## Party mode
+
+Every account runs its own copy of the macro. The accounts coordinate through the free [ntfy.sh](https://ntfy.sh) relay over HTTPS.
+
+1. On the host, open the Party tab, click **New** to create a Room Code, and click **Copy**.
+2. On every account, enter the same Room Code and enable Party Mode.
+3. Set your role (Host or Member). On the host, list the members' Roblox usernames under Party Members.
+4. Leave **Your Username** empty to detect it automatically, or type it.
+5. Press Start on every account.
+
+The Room Code is the only secret. The relay topic and a signing key are both derived from it, and every message is HMAC-SHA256 signed, so a message without the code is ignored. Treat the code like a password and create a new one if it leaks. Messages are only sent when the party state changes, which stays well inside the relay's free limits.
+
+## Files
+
+| Path | Purpose |
+| --- | --- |
+| `Main.ahk` | GUI and macro logic |
+| `lib\PartyNet.ahk` | Party relay client |
+| `lib\Party.ahk` | Party flow and Party tab |
+| `lib\Record.ahk` | Recording mode |
+| `lib\RobloxMemory.ahk` | Reads game data from the Roblox process |
+| `submacros\` | AutoHotkey runtime and standalone tools |
+| `Resources\` | Images used for on-screen detection |
+| `Strategies\` | Strategy files |
+
+Settings are stored in `%APPDATA%\Ultimate_Macro`.

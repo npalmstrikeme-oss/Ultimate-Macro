@@ -1,0 +1,93 @@
+[Settings]
+map=Wretched Front
+difficulty=Hardcore
+requiredTowers=Crook boss, Farm, Electroshocker, Scout, Minigunner
+modifiers=
+autoChain=OFF
+autoCaravan=OFF
+autoDropTheBeat=OFF
+autoSkip=ON
+abilitySpam=OFF
+moveEnabled=1
+moveDirection=S
+moveDuration=2700
+
+[DO NOT EDIT]
+width=1920
+height=1009
+
+[Steps]
+SpawnTower(1070, 340, 2, Farm1)
+UpgradeTower(Farm1)
+SpawnTower(1017, 323, 2, Farm2)
+UpgradeTower(Farm2)
+SpawnTower(958, 300, 2, Farm3)
+UpgradeTower(Farm3)
+SpawnTower(1189, 348, 2, Farm4)
+UpgradeTower(Farm4)
+SpawnTower(891, 278, 2, Farm5)
+UpgradeTower(Farm5)
+SpawnTower(1228, 302, 2, Farm6)
+UpgradeTower(Farm6)
+SpawnTower(1194, 800, 3, Electroshocker1)
+UpgradeTower(Electroshocker1)
+SpawnTower(623, 364, 2, Farm7)
+UpgradeTower(Farm7)
+SpawnTower(642, 420, 2, Farm8)
+UpgradeTower(Farm8)
+SpawnTower(664, 479, 2, Farm9)
+UpgradeTower(Farm9)
+SpawnTower(700, 542, 2, Farm10)
+UpgradeTower(Farm10)
+UpgradeTower(Farm10)
+UpgradeTower(Farm9)
+UpgradeTower(Farm1)
+UpgradeTower(Farm2)
+UpgradeTower(Farm3)
+UpgradeTower(Farm4)
+UpgradeTower(Farm5)
+UpgradeTower(Farm6)
+UpgradeTower(Farm7)
+UpgradeTower(Farm8)
+UpgradeTower(Electroshocker1)
+UpgradeTower(Electroshocker1)
+UpgradeTower(Farm1)
+UpgradeTower(Farm2)
+UpgradeTower(Farm3)
+UpgradeTower(Farm4)
+UpgradeTower(Farm5)
+UpgradeTower(Farm6)
+UpgradeTower(Farm7)
+UpgradeTower(Farm8)
+UpgradeTower(Farm9)
+UpgradeTower(Farm10)
+SpawnTower(1122, 807, 1, Crook boss1)
+UpgradeTower(Crook boss1)
+UpgradeTower(Crook boss1)
+UpgradeTower(Crook boss1)
+SpawnTower(1190, 734, 3, Electroshocker2)
+UpgradeTower(Electroshocker2)
+UpgradeTower(Electroshocker2)
+UpgradeTower(Electroshocker2)
+SpawnTower(1253, 738, 3, Electroshocker3)
+UpgradeTower(Electroshocker3)
+UpgradeTower(Electroshocker3)
+UpgradeTower(Electroshocker3)
+SpawnTower(1254, 800, 3, Electroshocker4)
+UpgradeTower(Electroshocker4)
+UpgradeTower(Electroshocker4)
+UpgradeTower(Electroshocker4)
+SpawnTower(1064, 808, 1, Crook boss2)
+UpgradeTower(Crook boss2)
+UpgradeTower(Crook boss2)
+SpawnTower(1122, 741, 1, Crook boss3)
+UpgradeTower(Crook boss3)
+UpgradeTower(Crook boss3)
+SpawnTower(1042, 745, 1, Crook boss4)
+UpgradeTower(Crook boss4)
+UpgradeTower(Crook boss4)
+UpgradeTower(Crook boss2)
+UpgradeTower(Crook boss3)
+UpgradeTower(Crook boss4)
+SpawnTower(1366, 575, 5, Minigunner1)
+SpawnTower(1303, 518, 4, Scout1)
