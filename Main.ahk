@@ -75,7 +75,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.15.0"
+ver := "1.3.16.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -7536,21 +7536,23 @@ _SelectNormalBoardMap() {
     }
 }
 
-; Holds W for at most maxMs; from checkFromMs on, looks for the E prompt every 0.1 s and stops as soon as it shows.
+; Holds W for at most maxMs; from checkFromMs on, looks for the E prompt every 0.1 s and stops once it is seen twice in a row.
 _WalkToEPrompt(checkFromMs, maxMs, &bestScore) {
     global RunningStrategy
     getRobloxPos(,, &w, &h)
     bestScore := 0
     seen := false
+    hits := 0
     start := A_TickCount
     SendEvent("{sc011 down}")
     try {
         while (RunningStrategy) {
             if (A_TickCount - start >= checkFromMs) {
-                res := AdvancedImageSearch("Resources\e_prompt.png", 0, 0, w, h, 0.6, 1.5)
+                res := AdvancedImageSearch("Resources\e_prompt.png", 0, 0, w, h, 1, 1)
                 if (res.score > bestScore)
                     bestScore := res.score
-                if (res.score >= 0.65) {
+                hits := (res.score >= 0.75) ? hits + 1 : 0
+                if (hits >= 2) {
                     seen := true
                     break
                 }
