@@ -76,7 +76,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.19.0"
+ver := "1.3.20.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3470,6 +3470,9 @@ global ChangelogItems := [
     { type: "item", cat: "FEATURE", title: "PARTY TAB", col: "c3A86FF",
       cause: "> Reason for Change:`n  • The macro could only farm solo, and party members had no way to tell each other what to do or when to start.",
       fix:   "> Feature Details:`n  • Party members now coordinate through a free, encrypted relay (ntfy.sh over HTTPS). Share one Room Code and every account knows when to invite, join, start, and return to the lobby. Messages are signed with the Room Code. Type your Roblox username in the Party tab. Invalid party settings are caught before the macro starts." },
+    { type: "item", cat: "FEATURE", title: "OVERRIDE BOOTH CALIBRATION", col: "c3A86FF",
+      cause: "> Reason for Change:`n  • The override booth needs the camera facing the lobby sign, the opposite of the map board modes.",
+      fix:   "> Feature Details:`n  • With Override Booth on, after turning 180 degrees left the macro looks for the lobby sign. If the sign is not in view it turns 180 degrees the other way. The map board modes still turn away from the sign." },
     { type: "item", cat: "FEATURE", title: "ALREADY IN GAME", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Starting the macro always closed Roblox and joined a new match, even when a match was already waiting to start.",
       fix:   "> Feature Details:`n  • Tick Already In Game on the Settings tab. When you press Start the macro looks for the green ready button at the top of the game. If it is there, Roblox is not closed, map selection is skipped, the camera is calibrated first, and then the macro readies up and plays the strategy. If the button is not found it starts normally. This only applies to the first Start press." },
@@ -7381,8 +7384,9 @@ _TurnCamera(direction, ms) {
 }
 
 ; Turns the camera 180 degrees toward firstDir, then looks for the lobby sign (GameTDS.png).
-; If the sign is in view the camera is facing the wrong way, so it turns 180 degrees back the other way.
-_CalibrateCameraTurn(firstDir, otherDir) {
+; Board mode (wantSign=false): the sign must be out of view; if it is in view the camera turns 180 degrees back the other way.
+; Override booth mode (wantSign=true): the sign must be in view; if it is missing the camera turns the other way.
+_CalibrateCameraTurn(firstDir, otherDir, wantSign := false) {
     global RunningStrategy
     _TurnCamera(firstDir, 1500)
     if (!_WaitCancellable(300, () => !RunningStrategy))
@@ -7400,8 +7404,8 @@ _CalibrateCameraTurn(firstDir, otherDir) {
         if (!_WaitCancellable(150, () => !RunningStrategy))
             return
     }
-    if (found) {
-        LogToConsole("Lobby sign in view after turning " firstDir ". Turning " otherDir " instead...", true, false)
+    if (found != wantSign) {
+        LogToConsole("Lobby sign " (found ? "in view" : "not in view") " after turning " firstDir ". Turning " otherDir " instead...", true, false)
         _TurnCamera(otherDir, 1500)
         _WaitCancellable(300, () => !RunningStrategy)
     }
@@ -7729,7 +7733,7 @@ SelectMap(readyX := ScaleX(963), readyY := ScaleY(838), retryCount := 0) {
         if (!_WaitCancellable(7500, () => !RunningStrategy))
             return
         if (!isHardcoreMode) {
-            _CalibrateCameraTurn("Left", "Right")
+            _CalibrateCameraTurn("Left", "Right", true)
             if (!RunningStrategy)
                 return
         }
