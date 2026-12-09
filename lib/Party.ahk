@@ -34,15 +34,9 @@ PartyMyName() {
     return detected
 }
 
-; Reads the username of the account being played. Returns "" when it can't be found.
+; Looks up the account last used with Roblox Studio. Returns "" when it can't be found.
 PartyDetectUsername(&source := "") {
     source := ""
-    name := TDSRobloxMemory.ReadLocalPlayerName()
-    if (name != "") {
-        source := "the running Roblox client"
-        return name
-    }
-
     ; Roblox Studio keeps a per-account folder named after the account's user id.
     newest := "", newestTime := ""
     Loop Files, EnvGet("LOCALAPPDATA") "\Roblox\*", "D" {

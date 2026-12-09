@@ -71,7 +71,6 @@ if (A_PtrSize == 4) {
 #Include lib\HyperSleep.ahk
 #Include lib\ImageSearch\ImageSearch.ahk
 #Include lib\JSON.ahk
-#Include lib\RobloxMemory.ahk
 #Include lib\Record.ahk
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
@@ -3464,7 +3463,7 @@ global ChangelogItems := [
       fix:   "> Fix Details:`n  • Added pre-call ID validation and a safe exception wrapper to stop these crashes." },
     { type: "item", cat: "FIX", title: "REWARD STATS DETECTION", col: "cFF5964",
       cause: "> Cause of Bug:`n  • A single scan method often missed reward stats (Coins, Gems, EXP) or timed out.",
-      fix:   "> Fix Details:`n  • Multi-step detection: memory reading, adaptive OCR scanning, and three-pass retry fallbacks." },
+      fix:   "> Fix Details:`n  • Multi-step detection: adaptive OCR scanning and three-pass retry fallbacks." },
     { type: "item", cat: "FIX", title: "END-GAME MOUSE HOVER PREVENTION", col: "cFF5964",
       cause: "> Cause of Bug:`n  • The mouse cursor stayed in the center of the screen at match end and triggered card hover tooltips.",
       fix:   "> Fix Details:`n  • Automatically parks the cursor in a safe top-left corner at game end to prevent card hover." },

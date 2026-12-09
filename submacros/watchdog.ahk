@@ -18,7 +18,6 @@ SetWorkingDir(A_ScriptDir "\..\")
 #Include "%A_LineFile%\..\..\lib\OCR.ahk"
 #Include "%A_LineFile%\..\..\lib\Roblox.ahk"
 #Include "%A_LineFile%\..\..\lib\JSON.ahk"
-#Include "%A_LineFile%\..\..\lib\RobloxMemory.ahk"
 
 Opt := A_AppData "\Ultimate_Macro\Options"
 SettingsFile := Opt "\Settings.tds"
@@ -520,21 +519,6 @@ SendInfo(matchResult := "") {
         ocrCoinVal := coinVal
         ocrGemVal := gemVal
         ocrExpVal := expVal
-        memoryRewards := TDSRobloxMemory.ReadRewards()
-        if (memoryRewards.available) {
-            if (isCoinsEligible && memoryRewards.coins > 0) {
-                coinVal := memoryRewards.coins
-                coinFound := true
-            }
-            if (memoryRewards.gems > 0 && isGemsEligible) {
-                gemVal := memoryRewards.gems
-                gemFound := true
-            }
-            if (memoryRewards.exp >= 50) {
-                expVal := memoryRewards.exp
-                expFound := true
-            }
-        }
 
         ocrDetectedMap := _ExtractMapNameFromOcr(ocrInfo)
         _FlagMapMismatchIfNeeded(ocrDetectedMap)
@@ -620,7 +604,6 @@ SendInfo(matchResult := "") {
                 DirCreate(logsDir)
             modeLabel := isVoidcore ? "Voidcore" : (isHardcore ? "Hardcore" : "Survival")
             logEntry := FormatTime(, "yyyy-MM-dd HH:mm:ss") " [" matchResult "] Mode: " modeLabel " | Map: " mapName "`n"
-            logEntry .= "  Memory: available=" (memoryRewards.available ? "true" : "false") ", coins=" memoryRewards.coins ", gems=" memoryRewards.gems ", exp=" memoryRewards.exp ", error=" memoryRewards.error "`n"
             logEntry .= "  OCR: coins=" ocrCoinVal ", gems=" ocrGemVal ", exp=" ocrExpVal " (candidates: "
             for idx, cv in allExpVals
                 logEntry .= (idx > 1 ? ", " : "") cv

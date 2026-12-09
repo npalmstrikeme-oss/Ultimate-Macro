@@ -37,7 +37,7 @@ The Room Code is the only secret. The relay topic and a signing key are both der
 | `lib\PartyNet.ahk` | Party relay client |
 | `lib\Party.ahk` | Party flow and Party tab |
 | `lib\Record.ahk` | Recording mode |
-| `lib\RobloxMemory.ahk` | Reads game data from the Roblox process |
+| `lib\Roblox.ahk` | Roblox window helpers |
 | `submacros\` | AutoHotkey runtime and standalone tools |
 | `Resources\` | Images used for on-screen detection |
 | `Strategies\` | Strategy files |
