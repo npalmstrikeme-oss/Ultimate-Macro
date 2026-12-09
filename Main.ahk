@@ -74,7 +74,8 @@ if (A_PtrSize == 4) {
 #Include lib\Record.ahk
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
-ver := "1.3.5.0"
+#Include lib\Updater.ahk
+ver := "1.3.6.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -673,8 +674,14 @@ global GuiTitleCtrl := MainGui.Add("Text", "x50 y12 w142 h25 BackgroundTrans", "
 SystemHwnds[GuiTitleCtrl.Hwnd] := true
 
 MainGui.SetFont("s8.5 w400 c71717A", "Segoe UI")
-global version_text := MainGui.Add("Text", "x196 y15 w170 h20 BackgroundTrans", "v" ver)
+global version_text := MainGui.Add("Text", "x196 y15 w64 h20 BackgroundTrans", "v" ver)
 SystemHwnds[version_text.Hwnd] := true
+
+global UpdateLabel := MainGui.Add("Text", "x372 y12 w218 h25 Right 0x200 Background0A0A0A", "Check for updates")
+UpdateLabel.OnEvent("Click", (*) => Updater.OnClick())
+SystemHwnds[UpdateLabel.Hwnd] := true
+RegisterHover(UpdateLabel, "0A0A0A", "71717A", "0A0A0A", "FFFFFF", "Norm", "Norm")
+Updater.Init(UpdateLabel)
 
 MainGui.SetFont("s11 w400 cFFFFFF", "Marlett")
 global BtnMin   := MainGui.Add("Text", "x600 y12 w30 h25 Center BackgroundTrans", "0")
@@ -3449,6 +3456,9 @@ ChildGui.BackColor := "0E0E11"
 
 global ChangelogItems := [
     { type: "cat", title: "  ■  NEW FEATURES", col: "c3A86FF" },
+    { type: "item", cat: "FEATURE", title: "AUTO UPDATER", col: "c3A86FF",
+      cause: "> Reason for Change:`n  • New versions had to be downloaded and copied over by hand.",
+      fix:   "> Feature Details:`n  • The macro checks the GitHub repository at startup and offers to install new versions. Only changed files are downloaded, each one is verified, and the previous files are restored if anything fails. Click the update label in the title bar to check manually. Your settings and existing strategies are never overwritten." },
     { type: "item", cat: "FEATURE", title: "RECORD TAB", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Strategies had to be written by hand in a text editor, which was slow and error-prone.",
       fix:   "> Feature Details:`n  • Choose a map, mode, towers, and modifiers, then record placements, upgrades, targets, sells, abilities, and inputs live in Roblox. The recording is saved as a ready-to-use .strat file. Every recording hotkey can be changed." },
@@ -3505,11 +3515,14 @@ global ChangelogItems := [
     { type: "item", cat: "OPTIMIZE", title: "REMOVED BLOATWARE & UNUSED FEATURES", col: "c06D6A0",
       cause: "> Reason for Change:`n  • Unused Legacy Mode, Potato Mode, and Strategy Rotation caused crashes, desyncs, and high CPU usage.",
       fix:   "> Optimization Details:`n  • Removed Legacy Mode, Potato Mode, Strategy Rotation, the manual Save buttons, and over 40 lines of dead code." },
-    { type: "item", cat: "OPTIMIZE", title: "REMOVED CHECK UPDATE BUTTON", col: "c06D6A0",
-      cause: "> Reason for Change:`n  • The updater was unreliable and ran background checks at startup.",
-      fix:   "> Optimization Details:`n  • Removed the Check Update button, its startup checks, and the updater script entirely." },
+    { type: "item", cat: "OPTIMIZE", title: "NEW GITHUB UPDATER", col: "c06D6A0",
+      cause: "> Reason for Change:`n  • The old updater was unreliable and ran background checks at startup.",
+      fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "PARTY INVITE NAMES", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • Invite names were typed in one burst that Roblox garbled, leftover text stayed in the search box between invites, and the result was clicked before the list had refreshed.",
+      fix:   "> Fix Details:`n  • The search box is cleared first, names are typed one key at a time, the macro waits for the results before clicking, and usernames are cleaned of @, spaces, and other invalid characters." },
     { type: "item", cat: "FIX", title: "CONSISTENT MAP SELECTION CAMERA", col: "cEF4444",
       cause: "> Cause of Bug:`n  • The camera sometimes turned the wrong way, or too far, while looking for the Hardcore map board.",
       fix:   "> Fix Details:`n  • The camera now turns in short pulses, rechecks for the board after each pulse, and stops as soon as the board is in view." },
@@ -3719,6 +3732,8 @@ if (Strategy1Path != "" && FileExist(Strategy1Path)) {
 }
 
 SetTimer(Hoverwatchdog, 35)
+SetTimer(() => Updater.ShowResult(), -1500)
+SetTimer(() => Updater.AutoCheck(), -8000)
 if (autoRun != "1" && autoRun != 1) {
     if (!FirstLaunchWelcomeDone)
         SetTimer(_RunFirstLaunchWelcome, -250)

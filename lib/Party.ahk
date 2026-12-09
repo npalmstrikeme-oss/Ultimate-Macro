@@ -1,8 +1,13 @@
+; Roblox usernames only contain letters, digits and underscores, so anything else (@, spaces, display-name text) is dropped.
+PartyCleanName(name) {
+    return RegExReplace(name, "[^A-Za-z0-9_]")
+}
+
 PartyMemberList() {
     global PartyMembers
     list := []
     Loop Parse, PartyMembers, "," {
-        name := Trim(A_LoopField)
+        name := PartyCleanName(A_LoopField)
         if (name != "")
             list.Push(name)
     }
@@ -33,8 +38,8 @@ PartyMyName() {
 
 PartyHostName() {
     global HostName
-    if (Trim(HostName) != "")
-        return Trim(HostName)
+    if (PartyCleanName(HostName) != "")
+        return PartyCleanName(HostName)
     host := PartyNet.FindPeer("Host")
     return IsObject(host) ? host.name : ""
 }
@@ -113,8 +118,16 @@ _PartyFail(message) {
     return false
 }
 
+; Clears the focused Roblox search box, then types one key at a time. A single burst
+; (SendInput) drops or garbles characters in Roblox, and leftover text from the previous
+; invite would otherwise be appended to the next name.
 _PartyType(text) {
-    SendInput("{Text}" text)
+    SendEvent("{End}{BackSpace 30}")
+    Sleep(80)
+    Loop Parse, text {
+        SendEvent("{Text}" A_LoopField)
+        Sleep(45)
+    }
 }
 
 ; Sleeps up to ms, returning early once every member reports that they joined the party.
@@ -181,13 +194,14 @@ _PartyCloseMenu() {
 _PartyInviteAll(searchBar) {
     for member in PartyMemberList() {
         Click(searchBar.x, searchBar.y)
-        if (!_PartySleep(100))
+        if (!_PartySleep(250))
             return false
         _PartyType(member)
-        if (!_PartySleep(100))
+        ; The result list refreshes while typing; clicking early invites whoever matched a partial name.
+        if (!_PartySleep(600))
             return false
         Click(searchBar.x + ScaleX(75), searchBar.y + ScaleY(92))
-        if (!_PartySleep(50))
+        if (!_PartySleep(150))
             return false
         LogToConsole("Invited " member ".")
     }
@@ -322,10 +336,10 @@ AcceptInvite(x, y) {
         return false
 
     Click(searchX, searchY)
-    if (!_PartySleep(100))
+    if (!_PartySleep(250))
         return false
     _PartyType(host)
-    if (!_PartySleep(100))
+    if (!_PartySleep(400))
         return false
 
     start := A_TickCount
@@ -501,10 +515,10 @@ PartySaveSettings(*) {
 
     RobloxUsername := RegExReplace(Trim(PartyNameEdit.Value), "[^\w]")
     PartyRoomCode := Trim(PartyCodeEdit.Value)
-    HostName := Trim(PartyHostEdit.Value)
+    HostName := PartyCleanName(PartyHostEdit.Value)
     names := []
     Loop Parse, PartyMembersEdit.Value, "," {
-        name := Trim(A_LoopField)
+        name := PartyCleanName(A_LoopField)
         if (name != "")
             names.Push(name)
     }
