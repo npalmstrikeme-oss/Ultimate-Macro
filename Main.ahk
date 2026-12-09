@@ -75,7 +75,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.6.0"
+ver := "1.3.7.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3518,6 +3518,12 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "PARTY STUCK WAITING FOR LOBBY", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • A member's lobby announcement was sent only once, so if the host missed it the host waited for the lobby forever.",
+      fix:   "> Fix Details:`n  • Clients now wait for the relay connection before announcing and repeat their state every few seconds, so a missed message is recovered." },
+    { type: "item", cat: "FIX", title: "STRATEGY PATH DISPLAY", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • The Strategy box showed the full file path, which was long and cluttered.",
+      fix:   "> Fix Details:`n  • The box now shows only the strategy's name. The full location is still stored and used." },
     { type: "item", cat: "FIX", title: "PARTY INVITE NAMES", col: "cEF4444",
       cause: "> Cause of Bug:`n  • Invite names were typed in one burst that Roblox garbled, leftover text stayed in the search box between invites, and the result was clicked before the list had refreshed.",
       fix:   "> Fix Details:`n  • The search box is cleared first, names are typed one key at a time, the macro waits for the results before clicking, and usernames are cleaned of @, spaces, and other invalid characters." },
