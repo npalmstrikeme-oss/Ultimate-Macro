@@ -22,6 +22,7 @@ global RunningStrategy := false, g_StopRequested := false, g_BusyInMenu := false
 global watchdogPID := "", g_ResetPopupsNotNow := false
 global IsRestarting := false, SafeExitFlag := false, RestartLock := false
 global g_StartingStrategy := false, g_AbortStart := false, g_ModalDepth := 0
+global g_StartInGame := false
 
 currPID := DllCall("GetCurrentProcessId")
 prevDetect := A_DetectHiddenWindows, prevTitleMode := A_TitleMatchMode
@@ -75,7 +76,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.17.0"
+ver := "1.3.18.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -105,6 +106,7 @@ if !DirExist(AppDataOpt)
 global VipLink := IniRead(SettingsFile, "Options", "VipLink", "") 
 global UseVipServer := IniRead(SettingsFile, "Options", "UseVipServer", "0")
 global VipMapSelection := ReadIniBool(SettingsFile, "Options", "VipMapSelection", 0)
+global AlreadyInGame := ReadIniBool(SettingsFile, "Options", "AlreadyInGame", 0)
 
 global WebhookLink := IniRead(SettingsFile, "Webhook", "Link", "")
 global WebhookLink2 := IniRead(SettingsFile, "Webhook", "Link2", "")
@@ -2641,8 +2643,8 @@ _RunTowersMenuTest(hasWindow, cancelFn := 0) {
 
 ResetConfigTool(*) {
     global RunningStrategy, AppDataOpt, SettingsFile, StateFile, ver
-    global VipLink, UseVipServer, VipMapSelection, WebhookLink, WebhookLink2, WebhookUserID, WebhookEnabled, WebhookSepatateTriumphScreenshots
-    global VipLinkCtrl, UseVipServerCtrl, VipMapSelectionCtrl, WebhookLinkCtrl, WebhookLinkCtrl2, WebhookUserIDCtrl, WebhookEnabledCtrl, WebhookSepatateTriumphScreenshotsCtrl
+    global VipLink, UseVipServer, VipMapSelection, AlreadyInGame, WebhookLink, WebhookLink2, WebhookUserID, WebhookEnabled, WebhookSepatateTriumphScreenshots
+    global VipLinkCtrl, UseVipServerCtrl, VipMapSelectionCtrl, AlreadyInGameCtrl, WebhookLinkCtrl, WebhookLinkCtrl2, WebhookUserIDCtrl, WebhookEnabledCtrl, WebhookSepatateTriumphScreenshotsCtrl
     global Strategy1Path, Strategy1Ctrl, AutoEquip, AutoEquipCtrl, ScrollDownForMap, ScrollDownForMapCtrl, ScrollDownAmount, ScrollDownAmountCtrl, HardcoreMapSelection, HardcoreMapSelectionCtrl
     global TimeScaleMode, TimeScaleModeCtrl, UseTimeScale, TimeScaleMultiplier, TimescaleDepleted
     global SendCurrCtrl, DebugLogsCtrl, WebhookScreenshotsCtrl, WebhookTriumphScreenshotsCtrl
@@ -2770,7 +2772,8 @@ ResetConfigTool(*) {
     UseVipServerCtrl.Value := savedUseVipServer
     VipMapSelection := 0
     VipMapSelectionCtrl.Value := 0
-
+    AlreadyInGame := 0
+    AlreadyInGameCtrl.Value := 0
     _StopPendingConfigTimers()
 
     SaveWebhookSettingsInternal()
@@ -2779,6 +2782,7 @@ ResetConfigTool(*) {
     IniWrite(0, SettingsFile, "Options", "ScrollDownForMap")
     IniWrite(0, SettingsFile, "Options", "HardcoreMapSelection")
     IniWrite(0, SettingsFile, "Options", "VipMapSelection")
+    IniWrite(0, SettingsFile, "Options", "AlreadyInGame")
     IniWrite(5, SettingsFile, "Options", "ScrollDownAmount")
     IniWrite("", SettingsFile, "Options", "Strategy1")
     IniWrite("", SettingsFile, "Options", "Modifiers")
@@ -3152,10 +3156,13 @@ DebugConsoleCtrl.OnEvent("Click", (*) => SaveAllSettingsQuiet())
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab5_Lbl4 := MainGui.Add("Text", "x38 y306 w54 h18 Hidden Background16161A", "VIP Link")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global VipLinkCtrl := MainGui.Add("Edit", "x96 y304 w436 h21 -E0x200 +Border Background0E0E11 Hidden", VipLink)
+global VipLinkCtrl := MainGui.Add("Edit", "x96 y304 w310 h21 -E0x200 +Border Background0E0E11 Hidden", VipLink)
 SetEditPadding(VipLinkCtrl, 8)
 VipLinkCtrl.OnEvent("Change", (*) => SetTimer(DebouncedCheckVip, -750))
 DllCall("user32\SendMessageW", "Ptr", VipLinkCtrl.Hwnd, "UInt", 0x1501, "Ptr", 1, "WStr", "https://www.roblox.com/games/...")
+
+global AlreadyInGameCtrl := BlueCheckbox(MainGui, 416, 305, 124, "Already In Game", AlreadyInGame, true, "s8.5", "16161A")
+AlreadyInGameCtrl.OnEvent("Click", (*) => SaveAllSettingsQuiet())
 
 global VipMapSelectionCtrl := BlueCheckbox(MainGui, 545, 305, 117, "Override Booth", VipMapSelection, true, "s8.5", "16161A")
 VipMapSelectionCtrl.OnEvent("Click", (*) => SaveAllSettingsQuiet())
@@ -3463,6 +3470,9 @@ global ChangelogItems := [
     { type: "item", cat: "FEATURE", title: "PARTY TAB", col: "c3A86FF",
       cause: "> Reason for Change:`n  • The macro could only farm solo, and party members had no way to tell each other what to do or when to start.",
       fix:   "> Feature Details:`n  • Party members now coordinate through a free, encrypted relay (ntfy.sh over HTTPS). Share one Room Code and every account knows when to invite, join, start, and return to the lobby. Messages are signed with the Room Code. Type your Roblox username in the Party tab. Invalid party settings are caught before the macro starts." },
+    { type: "item", cat: "FEATURE", title: "ALREADY IN GAME", col: "c3A86FF",
+      cause: "> Reason for Change:`n  • Starting the macro always closed Roblox and joined a new match, even when a match was already waiting to start.",
+      fix:   "> Feature Details:`n  • Tick Already In Game on the Settings tab. When you press Start the macro looks for the green ready button at the top of the game. If it is there, Roblox is not closed, map selection is skipped, and the macro goes straight to readying up and playing the strategy. If the button is not found it starts normally. This only applies to the first Start press." },
     { type: "item", cat: "FEATURE", title: "MAP BOARD SELECTION", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Normal matches always walked to the override booth (S then A) even when VIP Map Select was off.",
       fix:   "> Feature Details:`n  • Normal matches now reset, turn the camera 180 degrees right (turning back the other way if the lobby sign is still in view), and walk forward for at most 4 seconds, checking for the E prompt every 0.1 seconds after the first 3 seconds and stopping as soon as it shows. Then the macro reads the map board; if the prompt never shows it resets and tries again. If the wanted map is missing it votes veto once, then restarts the game and looks again. Turn on the Override Booth checkbox on the Settings tab to use the old override booth instead. Hardcore keeps its original single camera turn." },
@@ -4042,7 +4052,7 @@ ShowTabContent(tab) {
                      CheckTheMapCtrl, UseNumbersForHotbarCtrl, UseUpgradeHCtrl,
                      CollectPlaytimeRewardsCtrl, AlwaysOnTopCtrl, AutoCloseChatCtrl,
                      Tab5_LblSell, SellTowerGCtrl, Tab5_VDiv3, Tab5_BtnRecHotkeys,
-                     Tab5_Line4, Tab5_Lbl4, VipLinkCtrl, UseVipServerCtrl, VipMapSelectionCtrl, DebugConsoleCtrl,
+                     Tab5_Line4, Tab5_Lbl4, VipLinkCtrl, UseVipServerCtrl, AlreadyInGameCtrl, VipMapSelectionCtrl, DebugConsoleCtrl,
                      MouseSpeedLbl, MouseSpeedUpDown,
                      MouseDelayLbl, MouseDelayUpDown, KeyDelayLbl, KeyDelayUpDown]
             ctrl.Visible := true
@@ -4497,7 +4507,7 @@ _CheckStartPreflight() {
 
 StartStrategy(*) {
     static startingLock := false
-    global g_StartingStrategy, g_AbortStart, g_ModalDepth, g_StopRequested, g_BusyInMenu, Recording
+    global g_StartingStrategy, g_AbortStart, g_ModalDepth, g_StopRequested, g_BusyInMenu, Recording, g_StartInGame
     if (RunningStrategy || startingLock || RestartLock || g_ModalDepth > 0) {
         return
     }
@@ -4600,6 +4610,7 @@ StartStrategy(*) {
             IniWrite(difficulty, StateFile, "State", "Mode")
 
         try MainGui.Hide()
+        g_StartInGame := (AlreadyInGame = 1 || AlreadyInGame = "1")
         RunningStrategy := true
 
         time := FormatTime(, "HH:mm:ss")
@@ -5394,13 +5405,13 @@ SaveAllSettingsQuiet(*) {
 
 SaveAllSettingsInternal() {
     global ChainKey, BeatKey, CaravanKey, CancelPlacementKey, TimeScaleMode, UseTimeScale
-    global TimeScaleMultiplier, VipLink, UseVipServer, VipMapSelection, DebugConsole
+    global TimeScaleMultiplier, VipLink, UseVipServer, VipMapSelection, AlreadyInGame, DebugConsole
     global UseRestartBtn, UsePlayAgainBtn, CheckTheMap
     global SettingsFile, OverlayHWND
     global DefaultMouseSpeed, MouseDelay, KeyDelay, UpgradeDelay, ScrollDelay
     global RaiseDeadKey, HologramKey, RepoKey, CollectPlaytimeRewards, UpgradeTowerGKey, UpgradeTowerGBKey, UseHForUpgrade, UseNumbersForHotbar
     global ChainKeyCtrl, BeatKeyCtrl, CaravanKeyCtrl, CancelPlacementKeyCtrl, UpgradeTowerGCtrl, UpgradeTowerGBCtrl
-    global RaiseDeadKeyCtrl, HologramKeyCtrl, RepoKeyCtrl, TimeScaleModeCtrl, VipLinkCtrl, UseVipServerCtrl, VipMapSelectionCtrl, DebugConsoleCtrl
+    global RaiseDeadKeyCtrl, HologramKeyCtrl, RepoKeyCtrl, TimeScaleModeCtrl, VipLinkCtrl, UseVipServerCtrl, VipMapSelectionCtrl, AlreadyInGameCtrl, DebugConsoleCtrl
     global UseRestartBtnCtrl, UsePlayAgainBtnCtrl, CheckTheMapCtrl, UseNumbersForHotbarCtrl, CollectPlaytimeRewardsCtrl, UseUpgradeHCtrl
     global MouseSpeedUpDown, MouseDelayUpDown, KeyDelayUpDown, UpgradeDelayCtrl, ScrollDelayCtrl
     global SellTowerGKey, SellTowerGCtrl, AlwaysOnTop, AutoCloseChat, AlwaysOnTopCtrl, AutoCloseChatCtrl
@@ -5481,6 +5492,7 @@ SaveAllSettingsInternal() {
         VipLink := VipLinkCtrl.Value
         UseVipServer := UseVipServerCtrl.Value
         VipMapSelection := VipMapSelectionCtrl.Value
+        AlreadyInGame := AlreadyInGameCtrl.Value ? 1 : 0
         prevDebugConsole := DebugConsole
         DebugConsole := DebugConsoleCtrl.Value ? 1 : 0
         UseRestartBtn := UseRestartBtnCtrl.Value
@@ -5509,6 +5521,7 @@ SaveAllSettingsInternal() {
         _IniWriteIfChanged(SettingsFile, "Options", "VipLink", VipLink)
         _IniWriteIfChanged(SettingsFile, "Options", "UseVipServer", UseVipServer)
         _IniWriteIfChanged(SettingsFile, "Options", "VipMapSelection", VipMapSelection)
+        _IniWriteIfChanged(SettingsFile, "Options", "AlreadyInGame", AlreadyInGame)
         _IniWriteIfChanged(SettingsFile, "Options", "DebugConsole", DebugConsole)
         _IniWriteIfChanged(SettingsFile, "Options", "UseRestartBtn", UseRestartBtn)
         _IniWriteIfChanged(SettingsFile, "Options", "UsePlayAgainBtn", UsePlayAgainBtn)
@@ -6028,7 +6041,22 @@ RunStrategy(stratFile := "", skipRestart := false) {
         AutorunStartTime := checkStart
     }
 
-    if (!skipRestart) {
+    global g_StartInGame
+    inGameStart := false
+    if (g_StartInGame) {
+        g_StartInGame := false
+        inGameStart := _DetectReadyInGame()
+        if (!RunningStrategy)
+            return
+        if (!inGameStart)
+            LogToConsole("Ready button not found, starting normally.")
+    }
+
+    if (inGameStart) {
+        IsRestarting := false
+        LogToConsole("Already in a game: ready button found, skipping Roblox restart and map selection.")
+        startWatchdog()
+    } else if (!skipRestart) {
         CheckRestart()
     } else {
         IsRestarting := false
@@ -6061,9 +6089,11 @@ RunStrategy(stratFile := "", skipRestart := false) {
         return
 
     if (!IsRestarting) {
-        CheckTheMapF()
-        if (!RunningStrategy)
-            return
+        if (!inGameStart) {
+            CheckTheMapF()
+            if (!RunningStrategy)
+                return
+        }
         if (!InArray(SpecialMaps, gamemap)) {
             AlignCamera()
         }
@@ -6080,6 +6110,26 @@ RunStrategy(stratFile := "", skipRestart := false) {
         return
     
     PlayStrategy()
+}
+
+_DetectReadyInGame(timeoutMs := 3000) {
+    global readyX, readyY, RunningStrategy
+    if (!GetRobloxHWND())
+        return false
+    LogToConsole("Checking for the ready button (already in game)...")
+    ActivateRoblox()
+    start := A_TickCount
+    while (RunningStrategy && A_TickCount - start < timeoutMs) {
+        getRobloxPos(, , &w, &h)
+        if (w >= 200 && h >= 200
+            && PixelSearch(&fx, &fy, Round(w * 0.4), Round(h * 0.05), Round(w * 0.7), Round(h * 0.35), 0x2BEB00, 2)) {
+            readyX := fx
+            readyY := fy
+            return true
+        }
+        Sleep(100)
+    }
+    return false
 }
 
 PlayStrategy() {

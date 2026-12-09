@@ -14,7 +14,7 @@ Requirements: Windows 10 or later, Roblox in windowed mode, Windows display scal
 - **Record**: record a strategy live in Roblox with configurable hotkeys.
 - **Party**: run several accounts together (see below).
 - **Discord**: webhook reports and pings.
-- **Settings**: keybinds, delays, VIP server and Override Booth (use the override booth instead of the map board for normal matches).
+- **Settings**: keybinds, delays, VIP server, Already In Game (if the ready button is already on screen when you press Start, Roblox is not restarted and map selection is skipped) and Override Booth (use the override booth instead of the map board for normal matches).
 - **Map selection**: normal matches reset, turn the camera 180 degrees right, walk to the board (at most 4 s, watching for the E prompt after 3 s) and read the map once the E prompt is visible. If it is missing the macro votes veto once, then restarts the game and looks again.
 - **Tools**: standalone Auto Spin, Open Consumables, and Auto Skip tools.
 
