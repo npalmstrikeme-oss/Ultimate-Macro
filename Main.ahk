@@ -75,7 +75,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.14.0"
+ver := "1.3.15.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3465,7 +3465,7 @@ global ChangelogItems := [
       fix:   "> Feature Details:`n  • Party members now coordinate through a free, encrypted relay (ntfy.sh over HTTPS). Share one Room Code and every account knows when to invite, join, start, and return to the lobby. Messages are signed with the Room Code. Type your Roblox username in the Party tab. Invalid party settings are caught before the macro starts." },
     { type: "item", cat: "FEATURE", title: "MAP BOARD SELECTION", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Normal matches always walked to the override booth (S then A) even when VIP Map Select was off.",
-      fix:   "> Feature Details:`n  • Normal matches now reset, turn the camera 180 degrees right, and walk forward for 3.5 seconds. If the E prompt is visible the macro reads the map board; if not it resets and tries again. If the wanted map is missing it votes veto once, then restarts the game and looks again. Turn on the Override Booth checkbox on the Settings tab to use the old override booth instead. Hardcore keeps its original single camera turn." },
+      fix:   "> Feature Details:`n  • Normal matches now reset, turn the camera 180 degrees right, and walk forward for at most 4 seconds, checking for the E prompt every 0.1 seconds after the first 3 seconds and stopping as soon as it shows. Then the macro reads the map board; if the prompt never shows it resets and tries again. If the wanted map is missing it votes veto once, then restarts the game and looks again. Turn on the Override Booth checkbox on the Settings tab to use the old override booth instead. Hardcore keeps its original single camera turn." },
     { type: "item", cat: "FEATURE", title: "EVERY MODIFIER AND SETTING", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Only some strategy modifiers and settings were available in the interface.",
       fix:   "> Feature Details:`n  • All 13 strategy modifiers (including Jailed) are on the Main and Record tabs. The Settings tab now includes the Sell keybind, Recording Hotkeys, Always on Top, and Auto Close Chat." },
@@ -7488,35 +7488,20 @@ _SelectNormalBoardMap() {
             return "failed"
         ActivateRoblox()
 
-        SendEvent("{sc011 down}")
-        try _WaitCancellable(3500, () => !RunningStrategy)
-        finally try SendEvent("{sc011 up}")
-        if (!_WaitCancellable(300, () => !RunningStrategy))
-            return "failed"
-
-        getRobloxPos(,, &w, &h)
-        seenE := false
-        Loop 3 {
+        if (!_WalkToEPrompt(3000, 4000, &eScore)) {
             if (!RunningStrategy)
                 return "failed"
-            e_pr := AdvancedImageSearch("Resources\e_prompt.png", 0, 0, w, h, 0.6, 1.5)
-            if (e_pr.score >= 0.65) {
-                seenE := true
-                break
-            }
-            Sleep(150)
-        }
-
-        if (!seenE) {
             attempts++
             if (attempts >= 5) {
                 LogToConsole("The macro can't see the E prompt after 5 attempts! Reloading...", true)
                 SafeReload()
                 return "failed"
             }
-            LogToConsole("The macro can't see the E prompt (" e_pr.score "), resetting...", true, false)
+            LogToConsole("The macro can't see the E prompt (" eScore "), resetting...", true, false)
             continue
         }
+        if (!_WaitCancellable(300, () => !RunningStrategy))
+            return "failed"
 
         LogToConsole("Trying to find: " gamemap ". Please wait..")
         FoundSlot := _FindMapSlotOnBoard()
@@ -7549,6 +7534,35 @@ _SelectNormalBoardMap() {
         LogToConsole(gamemap " found in slot " FoundSlot, true, false)
         return _WalkToBoardSlotAndStart(FoundSlot, 400)
     }
+}
+
+; Holds W for at most maxMs; from checkFromMs on, looks for the E prompt every 0.1 s and stops as soon as it shows.
+_WalkToEPrompt(checkFromMs, maxMs, &bestScore) {
+    global RunningStrategy
+    getRobloxPos(,, &w, &h)
+    bestScore := 0
+    seen := false
+    start := A_TickCount
+    SendEvent("{sc011 down}")
+    try {
+        while (RunningStrategy) {
+            if (A_TickCount - start >= checkFromMs) {
+                res := AdvancedImageSearch("Resources\e_prompt.png", 0, 0, w, h, 0.6, 1.5)
+                if (res.score > bestScore)
+                    bestScore := res.score
+                if (res.score >= 0.65) {
+                    seen := true
+                    break
+                }
+            }
+            if (A_TickCount - start >= maxMs)
+                break
+            Sleep(100)
+        }
+    } finally {
+        try SendEvent("{sc011 up}")
+    }
+    return seen
 }
 
 _WalkToBoardSlotAndStart(FoundSlot, forwardMs) {
