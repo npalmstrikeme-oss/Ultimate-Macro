@@ -13,6 +13,8 @@ PartyValidate() {
     global MultiplayerEnabled, PartyRoomCode
     if (!MultiplayerEnabled)
         return ""
+    if (PartyMyName() = "")
+        return "Party mode needs your Roblox username so the other players can recognize you.`n`nOpen the Party tab and type it into Your Username."
     count := PartyMemberList().Length
     if (count < 1)
         return "Party mode is enabled, but no party members are listed.`n`nOpen the Party tab and enter the other players' usernames, separated by commas."
@@ -23,41 +25,10 @@ PartyValidate() {
     return ""
 }
 
-; The name this account plays as: the typed username, otherwise the one detected from Roblox.
+; The username typed in the Party tab.
 PartyMyName() {
     global RobloxUsername
-    static detected := ""
-    if (Trim(RobloxUsername) != "")
-        return Trim(RobloxUsername)
-    if (detected = "")
-        detected := PartyDetectUsername()
-    return detected
-}
-
-; Looks up the account last used with Roblox Studio. Returns "" when it can't be found.
-PartyDetectUsername(&source := "") {
-    source := ""
-    ; Roblox Studio keeps a per-account folder named after the account's user id.
-    newest := "", newestTime := ""
-    Loop Files, EnvGet("LOCALAPPDATA") "\Roblox\*", "D" {
-        if (!RegExMatch(A_LoopFileName, "^[1-9]\d{3,}$"))
-            continue
-        if (newestTime = "" || A_LoopFileTimeModified > newestTime)
-            newest := A_LoopFileName, newestTime := A_LoopFileTimeModified
-    }
-    if (newest = "")
-        return ""
-    try {
-        http := ComObject("WinHttp.WinHttpRequest.5.1")
-        http.SetTimeouts(3000, 3000, 4000, 4000)
-        http.Open("GET", "https://users.roblox.com/v1/users/" newest, false)
-        http.Send()
-        if (http.Status = 200 && RegExMatch(http.ResponseText, '"name"\s*:\s*"(\w{3,20})"', &m)) {
-            source := "the Roblox account last used with Roblox Studio"
-            return m[1]
-        }
-    }
-    return ""
+    return Trim(RobloxUsername)
 }
 
 PartyHostName() {
@@ -411,7 +382,7 @@ checkCondition(*) {
 }
 
 BuildPartyTab() {
-    global MainGui, PartyTabCtrls, PartyEnabledCtrl, PartyNameEdit, PartyDetectBtn, PartyCodeEdit, PartyNewCodeBtn, PartyCopyCodeBtn
+    global MainGui, PartyTabCtrls, PartyEnabledCtrl, PartyNameEdit, PartyCodeEdit, PartyNewCodeBtn, PartyCopyCodeBtn
     global PartyHostEdit, PartyMembersEdit, PartyRoleCtrl, PartyLeaveCtrl, PartyStatusText, PartyStatusHint
     global HostName, PartyMembers, MultiplayerEnabled, PlayerRole, LeaveCondition, RobloxUsername, PartyRoomCode
 
@@ -431,22 +402,21 @@ BuildPartyTab() {
     add(MainGui.Add("Text", "x38 y171 w100 h18 Background16161A Hidden", "Host Username"))
     add(MainGui.Add("Text", "x38 y197 w100 h18 Background16161A Hidden", "Party Members"))
     MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-    PartyNameEdit := add(MainGui.Add("Edit", "x142 y117 w410 h22 -E0x200 +Border Background0E0E11 Hidden", RobloxUsername))
+    PartyNameEdit := add(MainGui.Add("Edit", "x142 y117 w520 h22 -E0x200 +Border Background0E0E11 Hidden", RobloxUsername))
     PartyCodeEdit := add(MainGui.Add("Edit", "x142 y143 w410 h22 -E0x200 +Border Background0E0E11 Hidden", PartyRoomCode))
     PartyHostEdit := add(MainGui.Add("Edit", "x142 y169 w520 h22 -E0x200 +Border Background0E0E11 Hidden", HostName))
     PartyMembersEdit := add(MainGui.Add("Edit", "x142 y195 w520 h22 -E0x200 +Border Background0E0E11 Hidden", PartyMembers))
     for ctrl in [PartyNameEdit, PartyCodeEdit, PartyHostEdit, PartyMembersEdit]
         SetEditPadding(ctrl, 8)
-    tip(PartyNameEdit, "Auto-detected if empty")
+    tip(PartyNameEdit, "The Roblox account you play with")
     tip(PartyCodeEdit, "Same code on every account")
     tip(PartyHostEdit, "Optional. Taken from the room if empty")
     tip(PartyMembersEdit, "Usernames separated by commas (max 3)")
 
     MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-    PartyDetectBtn := button(558, 117, 104, "Detect")
     PartyNewCodeBtn := button(558, 143, 50, "New")
     PartyCopyCodeBtn := button(612, 143, 50, "Copy")
-    for btn in [PartyDetectBtn, PartyNewCodeBtn, PartyCopyCodeBtn]
+    for btn in [PartyNewCodeBtn, PartyCopyCodeBtn]
         RegisterHover(btn, "1E1E24", "FFFFFF", "2563EB", "FFFFFF", "Norm", "Norm")
 
     add(DarkCard(MainGui, 26, 228, 648, 56, "16161A", "27272A", true))
@@ -474,24 +444,11 @@ BuildPartyTab() {
         ctrl.OnEvent("Change", (*) => SetTimer(PartySaveSettings, -600))
         ctrl.OnEvent("LoseFocus", PartySaveSettings)
     }
-    PartyDetectBtn.OnEvent("Click", PartyDetectClick)
     PartyNewCodeBtn.OnEvent("Click", PartyNewCodeClick)
     PartyCopyCodeBtn.OnEvent("Click", PartyCopyCodeClick)
 
     PartyRefreshStatus()
     SetTimer(PartyRefreshStatus, 1000)
-}
-
-PartyDetectClick(*) {
-    global PartyNameEdit
-    name := PartyDetectUsername(&source)
-    if (name = "") {
-        ModernMsgBox("Detect Username", "The macro could not find your Roblox username.`n`nJoin Tower Defense Simulator and try again, or type your username into the field.", "OK", "WARNING")
-        return
-    }
-    PartyNameEdit.Value := name
-    PartySaveSettings()
-    ModernMsgBox("Detect Username", "Detected " name " from " source ".`n`nChange the field if this is not the account you play with.", "OK")
 }
 
 PartyNewCodeClick(*) {

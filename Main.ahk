@@ -3393,7 +3393,7 @@ global ChangelogItems := [
       fix:   "> Feature Details:`n  • Choose a map, mode, towers, and modifiers, then record placements, upgrades, targets, sells, abilities, and inputs live in Roblox. The recording is saved as a ready-to-use .strat file. Every recording hotkey can be changed." },
     { type: "item", cat: "FEATURE", title: "PARTY TAB", col: "c3A86FF",
       cause: "> Reason for Change:`n  • The macro could only farm solo, and party members had no way to tell each other what to do or when to start.",
-      fix:   "> Feature Details:`n  • Party members now coordinate through a free, encrypted relay (ntfy.sh over HTTPS). Share one Room Code and every account knows when to invite, join, start, and return to the lobby. Messages are signed with the Room Code. Your Roblox username is detected automatically, or you can type it. Invalid party settings are caught before the macro starts." },
+      fix:   "> Feature Details:`n  • Party members now coordinate through a free, encrypted relay (ntfy.sh over HTTPS). Share one Room Code and every account knows when to invite, join, start, and return to the lobby. Messages are signed with the Room Code. Type your Roblox username in the Party tab. Invalid party settings are caught before the macro starts." },
     { type: "item", cat: "FEATURE", title: "VIP MAP SELECT", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Normal matches could only use the override button, so a specific map could not be chosen.",
       fix:   "> Feature Details:`n  • The new VIP Map Select checkbox on the Settings tab picks the wanted map from the board in normal matches. If the map is not on the board, the macro leaves and rejoins until it appears." },

@@ -24,7 +24,7 @@ Every account runs its own copy of the macro. The accounts coordinate through th
 1. On the host, open the Party tab, click **New** to create a Room Code, and click **Copy**.
 2. On every account, enter the same Room Code and enable Party Mode.
 3. Set your role (Host or Member). On the host, list the members' Roblox usernames under Party Members.
-4. Leave **Your Username** empty to detect it automatically, or type it.
+4. Type your own Roblox username into **Your Username**.
 5. Press Start on every account.
 
 The Room Code is the only secret. The relay topic and a signing key are both derived from it, and every message is HMAC-SHA256 signed, so a message without the code is ignored. Treat the code like a password and create a new one if it leaks. Messages are only sent when the party state changes, which stays well inside the relay's free limits.
