@@ -76,7 +76,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.18.0"
+ver := "1.3.19.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3472,7 +3472,7 @@ global ChangelogItems := [
       fix:   "> Feature Details:`n  • Party members now coordinate through a free, encrypted relay (ntfy.sh over HTTPS). Share one Room Code and every account knows when to invite, join, start, and return to the lobby. Messages are signed with the Room Code. Type your Roblox username in the Party tab. Invalid party settings are caught before the macro starts." },
     { type: "item", cat: "FEATURE", title: "ALREADY IN GAME", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Starting the macro always closed Roblox and joined a new match, even when a match was already waiting to start.",
-      fix:   "> Feature Details:`n  • Tick Already In Game on the Settings tab. When you press Start the macro looks for the green ready button at the top of the game. If it is there, Roblox is not closed, map selection is skipped, and the macro goes straight to readying up and playing the strategy. If the button is not found it starts normally. This only applies to the first Start press." },
+      fix:   "> Feature Details:`n  • Tick Already In Game on the Settings tab. When you press Start the macro looks for the green ready button at the top of the game. If it is there, Roblox is not closed, map selection is skipped, the camera is calibrated first, and then the macro readies up and plays the strategy. If the button is not found it starts normally. This only applies to the first Start press." },
     { type: "item", cat: "FEATURE", title: "MAP BOARD SELECTION", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Normal matches always walked to the override booth (S then A) even when VIP Map Select was off.",
       fix:   "> Feature Details:`n  • Normal matches now reset, turn the camera 180 degrees right (turning back the other way if the lobby sign is still in view), and walk forward for at most 4 seconds, checking for the E prompt every 0.1 seconds after the first 3 seconds and stopping as soon as it shows. Then the macro reads the map board; if the prompt never shows it resets and tries again. If the wanted map is missing it votes veto once, then restarts the game and looks again. Turn on the Override Booth checkbox on the Settings tab to use the old override booth instead. Hardcore keeps its original single camera turn." },
@@ -6094,7 +6094,9 @@ RunStrategy(stratFile := "", skipRestart := false) {
             if (!RunningStrategy)
                 return
         }
-        if (!InArray(SpecialMaps, gamemap)) {
+        if (inGameStart || !InArray(SpecialMaps, gamemap)) {
+            if (inGameStart)
+                LogToConsole("Already in game: calibrating the camera before readying up.")
             AlignCamera()
         }
     }
