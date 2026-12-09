@@ -141,7 +141,7 @@ class Updater {
                 DirCreate(dir)
                 this._Curl(this._RawUrl(file.path), dest, 900)
                 if (this._BlobSha(dest) != file.sha)
-                    throw Error(file.path " failed its integrity check.")
+                    throw Error(String(file.path) . " failed its integrity check.")
                 manifest .= rel "`n"
             }
             FileAppend(manifest, this.Stage "\manifest.txt", "UTF-8-RAW")
@@ -254,7 +254,9 @@ class Updater {
         hAlg := 0, hHash := 0
         file := ""
         try {
-            file := FileOpen(path, "r")
+            ; -RAW stops FileOpen from skipping a UTF-8 BOM, which would change the hash.
+            file := FileOpen(path, "r", "UTF-8-RAW")
+            file.Pos := 0
             if (DllCall("bcrypt\BCryptOpenAlgorithmProvider", "Ptr*", &hAlg, "WStr", "SHA1", "Ptr", 0, "UInt", 0, "UInt") != 0)
                 return ""
             if (DllCall("bcrypt\BCryptCreateHash", "Ptr", hAlg, "Ptr*", &hHash, "Ptr", 0, "UInt", 0, "Ptr", 0, "UInt", 0, "UInt", 0, "UInt") != 0)
