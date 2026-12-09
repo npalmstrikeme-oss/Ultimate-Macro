@@ -75,7 +75,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.10.0"
+ver := "1.3.11.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3465,7 +3465,7 @@ global ChangelogItems := [
       fix:   "> Feature Details:`n  • Party members now coordinate through a free, encrypted relay (ntfy.sh over HTTPS). Share one Room Code and every account knows when to invite, join, start, and return to the lobby. Messages are signed with the Room Code. Type your Roblox username in the Party tab. Invalid party settings are caught before the macro starts." },
     { type: "item", cat: "FEATURE", title: "MAP BOARD SELECTION", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Normal matches always walked to the override booth (S then A) even when VIP Map Select was off.",
-      fix:   "> Feature Details:`n  • Normal matches now reset, turn the camera 180 degrees right, and walk forward for 3.5 seconds. If the E prompt is visible the macro reads the map board; if not it resets and tries again. If the wanted map is missing it votes veto once, then restarts the game and looks again. Turn on the Override Booth checkbox on the Settings tab to use the old override booth instead. Hardcore keeps its original single camera turn." },
+      fix:   "> Feature Details:`n  • Normal matches now reset, turn the camera 180 degrees right, and walk forward for 3.2 seconds. If the E prompt is visible the macro reads the map board; if not it resets and tries again. If the wanted map is missing it votes veto once, then restarts the game and looks again. Turn on the Override Booth checkbox on the Settings tab to use the old override booth instead. Hardcore keeps its original single camera turn." },
     { type: "item", cat: "FEATURE", title: "EVERY MODIFIER AND SETTING", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Only some strategy modifiers and settings were available in the interface.",
       fix:   "> Feature Details:`n  • All 13 strategy modifiers (including Jailed) are on the Main and Record tabs. The Settings tab now includes the Sell keybind, Recording Hotkeys, Always on Top, and Auto Close Chat." },
@@ -7489,7 +7489,7 @@ _SelectNormalBoardMap() {
         ActivateRoblox()
 
         SendEvent("{sc011 down}")
-        try _WaitCancellable(3500, () => !RunningStrategy)
+        try _WaitCancellable(3200, () => !RunningStrategy)
         finally try SendEvent("{sc011 up}")
         if (!_WaitCancellable(300, () => !RunningStrategy))
             return "failed"
