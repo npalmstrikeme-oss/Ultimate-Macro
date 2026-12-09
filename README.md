@@ -15,7 +15,7 @@ Requirements: Windows 10 or later, Roblox in windowed mode, Windows display scal
 - **Party**: run several accounts together (see below).
 - **Discord**: webhook reports and pings.
 - **Settings**: keybinds, delays, VIP server and Override Booth (use the override booth instead of the map board for normal matches).
-- **Map selection**: normal matches pick the map from the board like Hardcore. If it is missing the macro votes veto once, then restarts the game and looks again.
+- **Map selection**: normal matches reset, turn the camera 180 degrees right, walk to the board and read the map once the E prompt is visible. If it is missing the macro votes veto once, then restarts the game and looks again.
 - **Tools**: standalone Auto Spin, Open Consumables, and Auto Skip tools.
 
 ## Party mode
