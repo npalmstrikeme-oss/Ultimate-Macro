@@ -29,29 +29,10 @@ RecordTargetList() {
     return targets
 }
 
-class DarkListPicker {
-    __New(guiObj, x, y, w, h, items, initText := "", hidden := false) {
-        this._items := items
-        this._text := initText
-        this._callbacks := []
-        this._x := x, this._y := y, this._w := w, this._h := h, this._gui := guiObj
-        hid := hidden ? " Hidden" : ""
-
-        this._bdr := [
-            guiObj.Add("Progress", "x" x " y" y " w" w " h1 Background3F3F46" hid, 0),
-            guiObj.Add("Progress", "x" x " y" (y + h - 1) " w" w " h1 Background3F3F46" hid, 0),
-            guiObj.Add("Progress", "x" x " y" y " w1 h" h " Background3F3F46" hid, 0),
-            guiObj.Add("Progress", "x" (x + w - 1) " y" y " w1 h" h " Background3F3F46" hid, 0)
-        ]
-        guiObj.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-        this._lbl := guiObj.Add("Text", "x" (x + 1) " y" (y + 1) " w" (w - 22) " h" (h - 2) " Background0E0E11 0x200" hid, "  " initText)
-        guiObj.SetFont("s7.5 w400 cA1A1AA", "Segoe UI")
-        this._arr := guiObj.Add("Text", "x" (x + w - 21) " y" (y + 1) " w20 h" (h - 2) " Center Background0E0E11 0x200" hid, "▼")
-        this._lbl.OnEvent("Click", (*) => this._Open())
-        this._arr.OnEvent("Click", (*) => this._Open())
-    }
-
-    _Open() {
+class DarkListPicker extends DarkDropDown {
+    _OpenMenu() {
+        if (DropdownHost.WasJustClosedBy(this))
+            return
         pGui := Gui("+Owner" this._gui.Hwnd " -Caption +Border +AlwaysOnTop")
         pGui.BackColor := "16161A"
         pGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
@@ -60,6 +41,7 @@ class DarkListPicker {
         SetEditPadding(search, 6)
         try DllCall("user32\SendMessageW", "Ptr", search.Hwnd, "UInt", 0x1501, "Ptr", 1, "WStr", "Type to search...")
         lb := pGui.Add("ListBox", "x5 y32 w" (pw - 10) " r10 -E0x200 +Border Background0E0E11", this._items)
+        try DllCall("uxtheme\SetWindowTheme", "Ptr", lb.Hwnd, "Str", "DarkMode_Explorer", "Ptr", 0)
         for i, it in this._items {
             if (it = this._text) {
                 lb.Choose(i)
@@ -72,23 +54,12 @@ class DarkListPicker {
         lb.OnEvent("DoubleClick", (*) => this._Pick(pGui, lb))
         defBtn := pGui.Add("Button", "x-40 y-40 w1 h1 Default")
         defBtn.OnEvent("Click", (*) => this._Pick(pGui, lb))
-        pGui.OnEvent("Escape", (*) => pGui.Destroy())
+        pGui.OnEvent("Escape", (*) => DropdownHost.Close())
 
-        try {
-            this._gui.GetPos(&gx, &gy)
-            pGui.Show("x" (gx + this._x) " y" (gy + this._y + this._h) " w" pw " h" (32 + lbH + 5))
-            search.Focus()
-            pHwnd := pGui.Hwnd
-            Loop 10 {
-                if (WinActive("ahk_id " pHwnd))
-                    break
-                Sleep(20)
-            }
-            while (WinExist("ahk_id " pHwnd) && WinActive("ahk_id " pHwnd) && DllCall("IsWindowVisible", "Ptr", this._gui.Hwnd))
-                Sleep(20)
-        } finally {
-            try pGui.Destroy()
-        }
+        this._gui.GetPos(&gx, &gy)
+        DropdownHost.Track(this, pGui)
+        pGui.Show("x" (gx + this._x) " y" (gy + this._y + this._h) " w" pw " h" (32 + lbH + 5))
+        search.Focus()
     }
 
     _Refill(search, lb) {
@@ -109,33 +80,9 @@ class DarkListPicker {
         picked := lb.Text
         if (picked = "")
             return
-        try pGui.Destroy()
+        DropdownHost.Close()
         this.Text := picked
-        for cb in this._callbacks
-            cb(this)
-    }
-
-    OnEvent(evt, fn) {
-        if (evt = "Change")
-            this._callbacks.Push(fn)
-    }
-
-    Text {
-        get => this._text
-        set {
-            this._text := value
-            this._lbl.Text := "  " value
-        }
-    }
-
-    Visible {
-        get => this._lbl.Visible
-        set {
-            this._lbl.Visible := value
-            this._arr.Visible := value
-            for b in this._bdr
-                b.Visible := value
-        }
+        this._FireChange()
     }
 }
 
@@ -167,7 +114,7 @@ RecDialog(title, prompt, kind := "input", default := "", choices := "") {
     dlg.SetFont("s9.5 bold c3A86FF", "Segoe UI")
     hdr := dlg.Add("Text", "x14 y7 w" (w - 60) " h20 BackgroundTrans", title)
     hdr.OnEvent("Click", (*) => PostMessage(0xA1, 2, , , "ahk_id " dlg.Hwnd))
-    dlg.SetFont("s9 norm c888888", "Segoe UI")
+    dlg.SetFont("s9 norm cA1A1AA", "Segoe UI")
     btnX := dlg.Add("Text", "x" (w - 30) " y6 w22 h22 Center BackgroundTrans 0x200", "✕")
     btnX.OnEvent("Click", (*) => dlg.Destroy())
     dlg.Add("Progress", "x0 y34 w" w " h1 Disabled Background27272A", 0)
@@ -354,7 +301,7 @@ StartRecording(*) {
     Recording := true
     RecordUpdateStatus()
     SetTimer(RecordUpdateStatus, 500)
-    try GuiTitleCtrl.SetFont("cFF6B6B")
+    try GuiTitleCtrl.SetFont("cEF4444")
     LogToConsole("Recording started for " gamemap " (" difficulty ").")
     ActivateRoblox()
 }
@@ -1134,7 +1081,7 @@ ShowRecordingHotkeysDialog(*) {
     dlg.SetFont("s9.5 bold c3A86FF", "Segoe UI")
     hdr := dlg.Add("Text", "x14 y7 w300 h20 BackgroundTrans", "Recording Hotkeys")
     hdr.OnEvent("Click", (*) => PostMessage(0xA1, 2, , , "ahk_id " dlg.Hwnd))
-    dlg.SetFont("s9 norm c888888", "Segoe UI")
+    dlg.SetFont("s9 norm cA1A1AA", "Segoe UI")
     dlg.Add("Text", "x" (w - 30) " y6 w22 h22 Center BackgroundTrans 0x200", "✕").OnEvent("Click", (*) => dlg.Destroy())
     dlg.Add("Progress", "x0 y34 w" w " h1 Disabled Background27272A", 0)
 

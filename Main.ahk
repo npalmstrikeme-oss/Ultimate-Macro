@@ -282,6 +282,7 @@ if FileExist(IconPath)
 
 WM_LBUTTONDOWN_Drag(wParam, lParam, msg, hwnd) {
     global MainGui, GuiTitleCtrl, version_text, sysIcon
+    DropdownHost.OnMouseDown(hwnd)
     if (!MainGui)
         return
     isTopCtrl := (IsSet(GuiTitleCtrl) && hwnd = GuiTitleCtrl.Hwnd)
@@ -385,6 +386,89 @@ SetEditPadding(ctrl, px := 8) {
     try DllCall("user32\SendMessageW", "Ptr", ctrl.Hwnd, "UInt", 0x00D3, "Ptr", 3, "Ptr", (px << 16) | px)
 }
 
+; Keeps at most one dropdown popup open across every dropdown in the app.
+class DropdownHost {
+    static owner := 0, popup := 0, openedAt := 0, closedOwner := 0, closedAt := 0, watcher := 0
+    static rows := Map(), hovered := 0
+
+    static Track(owner, popup, rows := "") {
+        DropdownHost.Close()
+        DropdownHost.owner := owner, DropdownHost.popup := popup
+        DropdownHost.openedAt := A_TickCount
+        DropdownHost.rows := Map(), DropdownHost.hovered := 0
+        if (IsObject(rows))
+            for row in rows
+                DropdownHost.rows[row.ctrl.Hwnd] := row
+        if (!DropdownHost.watcher)
+            DropdownHost.watcher := ObjBindMethod(DropdownHost, "Watch")
+        SetTimer(DropdownHost.watcher, 50)
+    }
+
+    static Hover(hwnd) {
+        if (hwnd = DropdownHost.hovered)
+            return
+        prev := DropdownHost.hovered
+        if (prev && DropdownHost.rows.Has(prev))
+            DropdownHost.Paint(DropdownHost.rows[prev], false)
+        DropdownHost.hovered := hwnd
+        if (hwnd && DropdownHost.rows.Has(hwnd))
+            DropdownHost.Paint(DropdownHost.rows[hwnd], true)
+    }
+
+    static Paint(row, hot) {
+        row.ctrl.Opt("Background" (hot && !row.selected ? "27272A" : row.bg))
+        row.ctrl.Redraw()
+    }
+
+    ; byClick remembers the owner so the click that closed it doesn't instantly reopen it.
+    static Close(byClick := false) {
+        popup := DropdownHost.popup
+        if (byClick && popup)
+            DropdownHost.closedOwner := DropdownHost.owner, DropdownHost.closedAt := A_TickCount
+        DropdownHost.popup := 0, DropdownHost.owner := 0
+        if (DropdownHost.watcher)
+            SetTimer(DropdownHost.watcher, 0)
+        if (popup)
+            try popup.Destroy()
+    }
+
+    static WasJustClosedBy(owner) {
+        return DropdownHost.closedOwner = owner && A_TickCount - DropdownHost.closedAt < 400
+    }
+
+    ; Any click that lands outside the open popup closes it.
+    static OnMouseDown(hwnd) {
+        popup := DropdownHost.popup
+        if (!popup)
+            return
+        try {
+            if (DllCall("GetAncestor", "Ptr", hwnd, "UInt", 2, "Ptr") = popup.Hwnd)
+                return
+        }
+        DropdownHost.Close(true)
+    }
+
+    static Watch() {
+        popup := DropdownHost.popup
+        if (!popup)
+            return DropdownHost.Close()
+        try {
+            if (!WinExist("ahk_id " popup.Hwnd))
+                return DropdownHost.Close()
+            ownerHwnd := DropdownHost.owner._gui.Hwnd
+            if (!DllCall("IsWindowVisible", "Ptr", ownerHwnd) || WinGetMinMax("ahk_id " ownerHwnd) = -1)
+                return DropdownHost.Close()
+            if (A_TickCount - DropdownHost.openedAt > 400 && !WinActive("ahk_id " popup.Hwnd))
+                return DropdownHost.Close()
+            if (DropdownHost.rows.Count) {
+                MouseGetPos(, , , &hCtrl, 2)
+                DropdownHost.Hover(hCtrl)
+            }
+        } catch
+            DropdownHost.Close()
+    }
+}
+
 class DarkDropDown {
     __New(guiObj, x, y, w, h, items, initText := "OFF", hidden := false) {
         this._items := items
@@ -408,50 +492,27 @@ class DarkDropDown {
         this._arr.OnEvent("Click", (*) => this._OpenMenu())
     }
     _OpenMenu() {
-        static activeMenu := 0
-        if (activeMenu = this) {
+        if (DropdownHost.WasJustClosedBy(this))
             return
-        }
-        if (activeMenu) {
-            try activeMenu._CloseActivePopup()
-        }
-        activeMenu := this
         pGui := Gui("+Owner" this._gui.Hwnd " -Caption +Border +AlwaysOnTop", "")
-        this._activePopup := pGui
         pGui.BackColor := "16161A"
         pGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
         itemH := 22
+        rows := []
         for idx, item in this._items {
-            bg := (item = this._text) ? "2563EB" : "16161A"
+            selected := (item = this._text)
+            bg := selected ? "2563EB" : "16161A"
             row := pGui.Add("Text", "x0 y" ((idx - 1) * itemH) " w" this._w " h" itemH " Background" bg " 0x200", "  " item)
-            row.OnEvent("Click", this._MakeSelect(pGui, item))
+            row.OnEvent("Click", this._MakeSelect(item))
+            rows.Push({ctrl: row, bg: bg, selected: selected})
         }
-        pGui.OnEvent("Escape", (*) => pGui.Destroy())
-        try {
-            this._gui.GetPos(&gx, &gy)
-            pGui.Show("x" (gx + this._x) " y" (gy + this._y + this._h) " w" this._w " h" (this._items.Length * itemH))
-            pHwnd := pGui.Hwnd
-            while WinExist("ahk_id " pHwnd) && WinActive("ahk_id " pHwnd) && DllCall("IsWindowVisible", "Ptr", this._gui.Hwnd) {
-                Sleep(20)
-            }
-        } finally {
-            try {
-                if WinExist("ahk_id " pGui.Hwnd)
-                    pGui.Destroy()
-            }
-            this._activePopup := 0
-            if (activeMenu = this)
-                activeMenu := 0
-        }
+        pGui.OnEvent("Escape", (*) => DropdownHost.Close())
+        this._gui.GetPos(&gx, &gy)
+        DropdownHost.Track(this, pGui, rows)
+        pGui.Show("x" (gx + this._x) " y" (gy + this._y + this._h) " w" this._w " h" (this._items.Length * itemH))
     }
-    _CloseActivePopup() {
-        try {
-            if (this.HasOwnProp("_activePopup") && this._activePopup)
-                this._activePopup.Destroy()
-        }
-    }
-    _MakeSelect(pGui, item) {
-        return (*) => (pGui.Destroy(), this.Text := item, this._FireChange())
+    _MakeSelect(item) {
+        return (*) => (DropdownHost.Close(), this.Text := item, this._FireChange())
     }
     _FireChange() {
         for cb in this._callbacks
@@ -632,13 +693,13 @@ SystemHwnds[BtnClose.Hwnd] := true
 sysLine1 := MainGui.Add("Progress", "x0 y42 w700 h1 Disabled Background222222", 0)
 SystemHwnds[sysLine1.Hwnd] := true
 
-MainGui.SetFont("s10 w400 c888888", "Segoe UI")
+MainGui.SetFont("s10 w400 cA1A1AA", "Segoe UI")
 global HoverTab := []
 global TabCtrl  := []
 global HoverEffect := []
 global HoverMeta := Map()
 
-RegisterHover(ctrl, bg := "1E1E24", fg := "FFFFFF", hoverBg := "0E0E0F", hoverFg := "FFFFFF", normW := "Norm", hoverW := "Bold") {
+RegisterHover(ctrl, bg := "1E1E24", fg := "FFFFFF", hoverBg := "0E0E11", hoverFg := "FFFFFF", normW := "Norm", hoverW := "Bold") {
     global HoverEffect, HoverMeta
     HoverEffect.Push(ctrl)
     HoverMeta[ctrl.Hwnd] := {bg: bg, fg: fg, hoverBg: hoverBg, hoverFg: hoverFg, normW: normW, hoverW: hoverW}
@@ -733,7 +794,7 @@ SetTutorialStatusColor(ctrl, state) {
     if (colorCache.Has(ctrl.Hwnd) && colorCache[ctrl.Hwnd] = state)
         return
     colorCache[ctrl.Hwnd] := state
-    col := (state = 1) ? "c06D6A0" : (state = 0 ? "cFF5964" : "cFFFFFF")
+    col := (state = 1) ? "c06D6A0" : (state = 0 ? "cEF4444" : "cFFFFFF")
     ctrl.SetFont(col)
     ctrl.Redraw()
 }
@@ -2773,11 +2834,11 @@ MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab1_Btn2 := MainGui.Add("Text", "x612 y117 w50 h22 +Border 0x200 Center Background1E1E24", "Clear")
 Tab1_Btn2.OnEvent("Click", ClearStrat1)
 
-RegisterHover(Tab1_Btn1, "1E1E24", "FFFFFF", "0E0E0F", "FFFFFF")
-RegisterHover(Tab1_BtnEdit, "1E1E24", "FFFFFF", "0E0E0F", "FFFFFF")
-RegisterHover(Tab1_Btn2, "1E1E24", "FFFFFF", "0E0E0F", "FFFFFF")
+RegisterHover(Tab1_Btn1, "1E1E24", "FFFFFF", "0E0E11", "FFFFFF")
+RegisterHover(Tab1_BtnEdit, "1E1E24", "FFFFFF", "0E0E11", "FFFFFF")
+RegisterHover(Tab1_Btn2, "1E1E24", "FFFFFF", "0E0E11", "FFFFFF")
 
-global Tab1_Line1 := MainGui.Add("Progress", "x38 y145 w624 h1 Background222226", 0)
+global Tab1_Line1 := MainGui.Add("Progress", "x38 y145 w624 h1 Background27272A", 0)
 
 global AutoEquipCtrl := BlueCheckbox(MainGui, 38, 152, 126, "Auto Equip Towers", AutoEquip, false, "s8.5", "16161A")
 AutoEquipCtrl.OnEvent("Click", EnableAutoEquip)
@@ -2975,7 +3036,7 @@ MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
 global RepoKeyCtrl := MainGui.Add("Edit", "x300 y170 w30 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", RepoKey)
 RepoKeyCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
 
-global Tab5_KeybindDivider := MainGui.Add("Progress", "x38 y197 w295 h1 Hidden Background222226", 0)
+global Tab5_KeybindDivider := MainGui.Add("Progress", "x38 y197 w295 h1 Hidden Background27272A", 0)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab5_LblUPG := MainGui.Add("Text", "x38 y207 w52 h18 Background16161A Hidden", "Upgrade")
@@ -3039,7 +3100,7 @@ AlwaysOnTopCtrl.OnEvent("Click", (*) => SaveAllSettingsQuiet())
 global AutoCloseChatCtrl := BlueCheckbox(MainGui, 516, 189, 145, "Auto Close Chat", AutoCloseChat, true, "s8", "16161A")
 AutoCloseChatCtrl.OnEvent("Click", (*) => SaveAllSettingsQuiet())
 
-global Tab5_BehavDivider := MainGui.Add("Progress", "x367 y214 w295 h1 Hidden Background222226", 0)
+global Tab5_BehavDivider := MainGui.Add("Progress", "x367 y214 w295 h1 Hidden Background27272A", 0)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab1_Lbl4 := MainGui.Add("Text", "x367 y226 w82 h18 Hidden Background16161A", "Upgrade Delay")
@@ -3127,7 +3188,7 @@ for idx, t in _toolDefs {
     tKey1 := MainGui.Add("Text", "x" (cx + 12) " y" (cy + 128) " w88 h20 Center +Border Background0E0E11 0x200 Hidden", "F3  Start")
     tKey2 := MainGui.Add("Text", "x" (cx + 109) " y" (cy + 128) " w88 h20 Center +Border Background0E0E11 0x200 Hidden", "F4  Stop")
 
-    tBtnDiv := MainGui.Add("Progress", "x" (cx + 12) " y" (cy + 160) " w185 h1 Hidden Background222226", 0)
+    tBtnDiv := MainGui.Add("Progress", "x" (cx + 12) " y" (cy + 160) " w185 h1 Hidden Background27272A", 0)
 
     MainGui.SetFont("s9 w400 cFFFFFF", "Segoe UI")
     tBtn := MainGui.Add("Text", "x" (cx + 12) " y" (cy + 174) " w185 h30 +Border 0x200 Center Background1E1E24 Hidden", "Launch Tool")
@@ -3139,10 +3200,10 @@ for idx, t in _toolDefs {
 }
 
 CreateRightScrollRail(guiObj, onUp, onDn, onTrackClick) {
-    guiObj.SetFont("s8 bold c888888", "Segoe UI")
+    guiObj.SetFont("s8 bold cA1A1AA", "Segoe UI")
     btnUp := guiObj.Add("Text", "x674 y120 w18 h20 Center +Border Background18181c 0x200 Hidden", "▲")
     btnDn := guiObj.Add("Text", "x674 y322 w18 h20 Center +Border Background18181c 0x200 Hidden", "▼")
-    track := guiObj.Add("Text", "x680 y144 w6 h174 Hidden +0x04000000 Background1A1A1E", "")
+    track := guiObj.Add("Text", "x680 y144 w6 h174 Hidden +0x04000000 Background18181C", "")
     thumb := guiObj.Add("Text", "x680 y144 w6 h60 Hidden +0x04000000 Background52525B", "")
     btnUp.OnEvent("Click", onUp)
     btnDn.OnEvent("Click", onDn)
@@ -3203,7 +3264,7 @@ global Tut_Title := MainGui.Add("Text", "x30 y92 w260 h18 Hidden BackgroundTrans
 MainGui.SetFont("s8 w400 c71717A", "Segoe UI")
 global Tut_SubHint := MainGui.Add("Text", "x390 y92 w280 h18 Right Hidden BackgroundTrans", "Green: OK  •  Red: Fix  •  White: Manual")
 Tut_SubHint.OnEvent("Click", (*) => UpdateTutorialStatus(true))
-global Tut_TopLine := MainGui.Add("Progress", "x30 y112 w640 h1 Hidden Background333333", 0)
+global Tut_TopLine := MainGui.Add("Progress", "x30 y112 w640 h1 Hidden Background27272A", 0)
 
 _tutRail := CreateRightScrollRail(MainGui, (*) => ScrollTutorialUp(), (*) => ScrollTutorialDown(), OnTutScrollTrackClick)
 global Tut_ScrollUp := _tutRail.up
@@ -3214,7 +3275,7 @@ global Tut_ScrollThumb := _tutRail.thumb
 TutorialTab.Push(Tut_Title, Tut_SubHint, Tut_TopLine, Tut_ScrollUp, Tut_ScrollDn, Tut_ScrollTrack, Tut_ScrollThumb)
 
 global TutScrollGui := Gui("+Parent" MainGui.Hwnd " -Caption +ToolWindow", "")
-TutScrollGui.BackColor := "0e0e0f"
+TutScrollGui.BackColor := "0E0E11"
 
 global Tut_Card1 := RegTutScrollItem(DarkCard(TutScrollGui, 0, 0, 207, 222, "16161A", "27272A"), 0, 0)
 TutScrollGui.SetFont("s8.5 bold c3A86FF", "Segoe UI")
@@ -3232,7 +3293,7 @@ global Tut_Win_ScaleV := RegTutScrollItem(TutScrollGui.Add("Text", "x88 y71 w109
 global Tut_Win_LangV := RegTutScrollItem(TutScrollGui.Add("Text", "x88 y103 w109 h16 Right Background16161A", "English (US) OCR"), 88, 103)
 global Tut_Win_TaskV := RegTutScrollItem(TutScrollGui.Add("Text", "x88 y135 w109 h16 Right Background16161A", "Always Visible"), 88, 135)
 
-global Tut_BtnLine := RegTutScrollItem(TutScrollGui.Add("Progress", "x10 y166 w187 h1 Background222226", 0), 10, 166)
+global Tut_BtnLine := RegTutScrollItem(TutScrollGui.Add("Progress", "x10 y166 w187 h1 Background27272A", 0), 10, 166)
 TutScrollGui.SetFont("s8 w400 cFFFFFF", "Segoe UI")
 global Tut_BtnDisplay := RegTutScrollItem(TutScrollGui.Add("Text", "x10 y180 w90 h28 +Border 0x200 Center Background1E1E24", "Display"), 10, 180)
 global Tut_BtnLang := RegTutScrollItem(TutScrollGui.Add("Text", "x107 y180 w90 h28 +Border 0x200 Center Background1E1E24", "Language / OCR"), 107, 180)
@@ -3265,7 +3326,7 @@ global Tut_Rbx_FpsV := RegTutScrollItem(TutScrollGui.Add("Text", "x323 y121 w91 
 global Tut_Rbx_TextV := RegTutScrollItem(TutScrollGui.Add("Text", "x323 y139 w91 h15 Right Background16161A", "Default"), 323, 139)
 global Tut_Rbx_NavV := RegTutScrollItem(TutScrollGui.Add("Text", "x323 y157 w91 h15 Right Background16161A", "Enabled"), 323, 157)
 
-global Tut_Rbx_BtnLine := RegTutScrollItem(TutScrollGui.Add("Progress", "x227 y175 w187 h1 Background222226", 0), 227, 175)
+global Tut_Rbx_BtnLine := RegTutScrollItem(TutScrollGui.Add("Progress", "x227 y175 w187 h1 Background27272A", 0), 227, 175)
 TutScrollGui.SetFont("s8 w400 cFFFFFF", "Segoe UI")
 global Tut_BtnFixRoblox := RegTutScrollItem(TutScrollGui.Add("Text", "x227 y183 w187 h28 +Border 0x200 Center Background1E1E24", "Fix All"), 227, 183)
 Tut_BtnFixRoblox.OnEvent("Click", FixAllRobloxSettingsTool)
@@ -3375,7 +3436,7 @@ OnTutScrollTrackClick(*) {
 MainGui.SetFont("s9 Bold c3A86FF", "Segoe UI")
 global Change_Title := MainGui.Add("Text", "x30 y92 w350 h18 Hidden", "WHAT'S NEW")
 MainGui.SetFont("s8 w400 cFFFFFF", "Segoe UI")
-global Change_Line := MainGui.Add("Progress", "x30 y114 w640 h1 Hidden Background333333", 0)
+global Change_Line := MainGui.Add("Progress", "x30 y114 w640 h1 Hidden Background27272A", 0)
 
 _chgRail := CreateRightScrollRail(MainGui, (*) => ScrollChangelogUp(), (*) => ScrollChangelogDown(), OnChangeScrollTrackClick)
 global Change_BtnUp := _chgRail.up
@@ -3384,7 +3445,7 @@ global Change_ScrollTrack := _chgRail.track
 global Change_ScrollThumb := _chgRail.thumb
 
 global ChildGui := Gui("+Parent" MainGui.Hwnd " -Caption +ToolWindow +E0x02000000", "")
-ChildGui.BackColor := "0e0e0f"
+ChildGui.BackColor := "0E0E11"
 
 global ChangelogItems := [
     { type: "cat", title: "  ■  NEW FEATURES", col: "c3A86FF" },
@@ -3448,26 +3509,26 @@ global ChangelogItems := [
       cause: "> Reason for Change:`n  • The updater was unreliable and ran background checks at startup.",
       fix:   "> Optimization Details:`n  • Removed the Check Update button, its startup checks, and the updater script entirely." },
 
-    { type: "cat", title: "  ■  BUG FIXES", col: "cFF5964" },
-    { type: "item", cat: "FIX", title: "CONSISTENT MAP SELECTION CAMERA", col: "cFF5964",
+    { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "CONSISTENT MAP SELECTION CAMERA", col: "cEF4444",
       cause: "> Cause of Bug:`n  • The camera sometimes turned the wrong way, or too far, while looking for the Hardcore map board.",
       fix:   "> Fix Details:`n  • The camera now turns in short pulses, rechecks for the board after each pulse, and stops as soon as the board is in view." },
-    { type: "item", cat: "FIX", title: "REMAINING STABILITY & UI FIXES", col: "cFF5964",
+    { type: "item", cat: "FIX", title: "REMAINING STABILITY & UI FIXES", col: "cEF4444",
       cause: "> Cause of Bug:`n  • Some UI scroll alignment, Debug Console, reward claim detection, and RestartLock startup issues remained.",
       fix:   "> Fix Details:`n  • Unified the scrollbars, restored the Debug Console style and cleanup, fixed Playtime Reward claiming and active-window focus, and fixed RestartLock initialization." },
-    { type: "item", cat: "FIX", title: "SCROLL INPUT & MODERN DIALOGS", col: "cFF5964",
+    { type: "item", cat: "FIX", title: "SCROLL INPUT & MODERN DIALOGS", col: "cEF4444",
       cause: "> Cause of Bug:`n  • Typing two digits in Scroll Down for Map was clamped too early, and native message boxes broke the dark UI.",
       fix:   "> Fix Details:`n  • Fixed two-digit input clamping, prevented duplicate submacro launches, and unified popups with ModernMsgBox." },
-    { type: "item", cat: "FIX", title: "MOLTEN ABILITY CRASH", col: "cFF5964",
+    { type: "item", cat: "FIX", title: "MOLTEN ABILITY CRASH", col: "cEF4444",
       cause: "> Cause of Bug:`n  • The tower ID was not validated before firing abilities, which caused an unhandled crash.",
       fix:   "> Fix Details:`n  • Added pre-call ID validation and a safe exception wrapper to stop these crashes." },
-    { type: "item", cat: "FIX", title: "REWARD STATS DETECTION", col: "cFF5964",
+    { type: "item", cat: "FIX", title: "REWARD STATS DETECTION", col: "cEF4444",
       cause: "> Cause of Bug:`n  • A single scan method often missed reward stats (Coins, Gems, EXP) or timed out.",
       fix:   "> Fix Details:`n  • Multi-step detection: adaptive OCR scanning and three-pass retry fallbacks." },
-    { type: "item", cat: "FIX", title: "END-GAME MOUSE HOVER PREVENTION", col: "cFF5964",
+    { type: "item", cat: "FIX", title: "END-GAME MOUSE HOVER PREVENTION", col: "cEF4444",
       cause: "> Cause of Bug:`n  • The mouse cursor stayed in the center of the screen at match end and triggered card hover tooltips.",
       fix:   "> Fix Details:`n  • Automatically parks the cursor in a safe top-left corner at game end to prevent card hover." },
-    { type: "item", cat: "FIX", title: "PLAYTIME REWARDS CLAIM & RED-DOT", col: "cFF5964",
+    { type: "item", cat: "FIX", title: "PLAYTIME REWARDS CLAIM & RED-DOT", col: "cEF4444",
       cause: "> Cause of Bug:`n  • The gift icon failed to open, outdated close images broke the exit, and the Play button shifted.",
       fix:   "> Fix Details:`n  • Added modern x.png / close_freerewards.png, an RGB-delta red-dot check, and a fresh Play button re-scan." }
 ]
@@ -3479,13 +3540,13 @@ global maxChangelogScroll := 0
 for idx, item in ChangelogItems {
     if (item.type = "cat") {
         ChildGui.SetFont("s8 bold " item.col, "Segoe UI")
-        banner := ChildGui.Add("Text", "x0 y0 w640 h20 +Border Background141418 0x200 0x80", item.title)
+        banner := ChildGui.Add("Text", "x0 y0 w640 h20 +Border Background16161A 0x200 0x80", item.title)
         ChangelogCtrls.Push({type: "cat", ctrl: banner, data: item})
     } else {
         isFirstItem := (idx == 2)
         item.expanded := isFirstItem
         ChildGui.SetFont("s9 bold " item.col, "Segoe UI")
-        hBtn := ChildGui.Add("Text", "x0 y0 w640 h26 +Border Background18181c 0x200 0x80", (isFirstItem ? "  ▼  [" : "  ▶  [") item.cat "] " item.title)
+        hBtn := ChildGui.Add("Text", "x0 y0 w640 h26 +Border Background1E1E24 0x200 0x80", (isFirstItem ? "  ▼  [" : "  ▶  [") item.cat "] " item.title)
         
         cParts := StrSplit(item.cause, "`n", , 2)
         fParts := StrSplit(item.fix, "`n", , 2)
@@ -3494,18 +3555,18 @@ for idx, item in ChangelogItems {
         fHdrText := fParts.Length >= 1 ? Trim(fParts[1]) : ""
         fBdyText := fParts.Length >= 2 ? Trim(fParts[2]) : ""
 
-        dCardBg := ChildGui.Add("Text", "x1 y0 w638 h10" (isFirstItem ? "" : " Hidden") " Background121214 0x80", "")
+        dCardBg := ChildGui.Add("Text", "x1 y0 w638 h10" (isFirstItem ? "" : " Hidden") " Background16161A 0x80", "")
 
-        ChildGui.SetFont("s8.5 w400 cAAAAAA", "Segoe UI")
-        dCHdr := ChildGui.Add("Text", "x12 y0 w616 h17" (isFirstItem ? "" : " Hidden") " Background121214 0x80", cHdrText)
-        dFHdr := ChildGui.Add("Text", "x12 y0 w616 h17" (isFirstItem ? "" : " Hidden") " Background121214 0x80", fHdrText)
+        ChildGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
+        dCHdr := ChildGui.Add("Text", "x12 y0 w616 h17" (isFirstItem ? "" : " Hidden") " Background16161A 0x80", cHdrText)
+        dFHdr := ChildGui.Add("Text", "x12 y0 w616 h17" (isFirstItem ? "" : " Hidden") " Background16161A 0x80", fHdrText)
 
         ChildGui.SetFont("s8.5 w400 cE4E4E7", "Segoe UI")
-        dCBdy := ChildGui.Add("Text", "x20 y0 w608" (isFirstItem ? "" : " Hidden") " Background121214 0x80", cBdyText)
+        dCBdy := ChildGui.Add("Text", "x20 y0 w608" (isFirstItem ? "" : " Hidden") " Background16161A 0x80", cBdyText)
         dCBdy.GetPos(, , , &rawCBdyH)
         cBdyH := Max(18, rawCBdyH + 2)
 
-        dFBdy := ChildGui.Add("Text", "x20 y0 w608" (isFirstItem ? "" : " Hidden") " Background121214 0x80", fBdyText)
+        dFBdy := ChildGui.Add("Text", "x20 y0 w608" (isFirstItem ? "" : " Hidden") " Background16161A 0x80", fBdyText)
         dFBdy.GetPos(, , , &rawFBdyH)
         fBdyH := Max(20, rawFBdyH + 2)
 
@@ -3717,7 +3778,7 @@ SelectTab(ctrl, *) {
             break
         }
     }
-    TabCtrl[oldIdx].SetFont("c888888")
+    TabCtrl[oldIdx].SetFont("cA1A1AA")
     HideAllTabContent()
     
     CurrentTab := newTab
@@ -3753,7 +3814,7 @@ ApplyHoverStyle(ctrl, isHover) {
             ctrl.Opt("Background222222")
             ctrl.SetFont("c3A86FF Bold")
         } else {
-            ctrl.Opt("Background0E0E0F")
+            ctrl.Opt("Background0E0E11")
             ctrl.SetFont("cFFFFFF Norm")
         }
     }
@@ -3793,7 +3854,7 @@ Hoverwatchdog(*) {
             if (hoverTabs[A_Index]) {
                 HoverTab[A_Index].Visible := false
                 if (CurrentTab != "Tab" A_Index)
-                    TabCtrl[A_Index].SetFont("c888888")
+                    TabCtrl[A_Index].SetFont("cA1A1AA")
                 hoverTabs[A_Index] := false
             }
         }
@@ -3825,7 +3886,7 @@ Hoverwatchdog(*) {
 
     if (mouseCtrl = hClose) {
         if (!hoverClose) {
-            BtnClose.SetFont("cFF4D4D")
+            BtnClose.SetFont("cEF4444")
             hoverClose := true
         }
     } else if (hoverClose) {
@@ -3854,7 +3915,7 @@ Hoverwatchdog(*) {
         } else if (hoverTabs[A_Index]) {
             if (CurrentTab != "Tab" A_Index) {
                 HoverTab[A_Index].Visible := false
-                TabCtrl[A_Index].SetFont("c888888")
+                TabCtrl[A_Index].SetFont("cA1A1AA")
             } else {
                 HoverTab[A_Index].Visible := false
             }
@@ -8963,7 +9024,7 @@ ModernMsgBox(Title, Text, Buttons := "OK", type := "") {
     hdrTitle := mGui.Add("Text", "x14 y7 w" (modalW - 60) " h20 BackgroundTrans", Title)
     hdrTitle.OnEvent("Click", (*) => PostMessage(0xA1, 2, , , "ahk_id " mGui.Hwnd))
 
-    mGui.SetFont("s9 norm c888888", "Segoe UI")
+    mGui.SetFont("s9 norm cA1A1AA", "Segoe UI")
     btnClose := mGui.Add("Text", "x" (modalW - 30) " y6 w22 h22 Center BackgroundTrans 0x200", "✕")
     btnClose.OnEvent("Click", (*) => (modalRes := "NO", mGui.Destroy()))
 
