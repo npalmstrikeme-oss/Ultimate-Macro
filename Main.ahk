@@ -75,7 +75,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.13.0"
+ver := "1.3.14.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3465,7 +3465,7 @@ global ChangelogItems := [
       fix:   "> Feature Details:`n  • Party members now coordinate through a free, encrypted relay (ntfy.sh over HTTPS). Share one Room Code and every account knows when to invite, join, start, and return to the lobby. Messages are signed with the Room Code. Type your Roblox username in the Party tab. Invalid party settings are caught before the macro starts." },
     { type: "item", cat: "FEATURE", title: "MAP BOARD SELECTION", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Normal matches always walked to the override booth (S then A) even when VIP Map Select was off.",
-      fix:   "> Feature Details:`n  • Normal matches now reset, turn the camera 180 degrees right, and walk forward for 3.4 seconds, then read the map board. If the wanted map is missing it votes veto once, then restarts the game and looks again. Turn on the Override Booth checkbox on the Settings tab to use the old override booth instead. Hardcore keeps its original single camera turn." },
+      fix:   "> Feature Details:`n  • Normal matches now reset, turn the camera 180 degrees right, and walk forward for 3.5 seconds. If the E prompt is visible the macro reads the map board; if not it resets and tries again. If the wanted map is missing it votes veto once, then restarts the game and looks again. Turn on the Override Booth checkbox on the Settings tab to use the old override booth instead. Hardcore keeps its original single camera turn." },
     { type: "item", cat: "FEATURE", title: "EVERY MODIFIER AND SETTING", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Only some strategy modifiers and settings were available in the interface.",
       fix:   "> Feature Details:`n  • All 13 strategy modifiers (including Jailed) are on the Main and Record tabs. The Settings tab now includes the Sell keybind, Recording Hotkeys, Always on Top, and Auto Close Chat." },
@@ -7466,62 +7466,89 @@ _SelectHardcoreSlotMap(resetFirst := false, fallbackToOverrideOnMiss := false) {
 }
 
 ; Normal (non-hardcore) matches: spawn faces away from the board, so turn 180 degrees,
-; and read the map slots.
+; walk to the board, and confirm the E prompt before reading the map slots.
 _SelectNormalBoardMap() {
     global gamemap, RunningStrategy
 
-    if (!RunningStrategy)
-        return "failed"
+    attempts := 0
+    Loop {
+        if (!RunningStrategy)
+            return "failed"
 
-    ActivateRoblox()
-    resetCharacter()
-    if (!_WaitCancellable(7500, () => !RunningStrategy))
-        return "failed"
+        ActivateRoblox()
+        resetCharacter()
+        if (!_WaitCancellable(7500, () => !RunningStrategy))
+            return "failed"
 
-    _TurnCamera("Right", 1500)
-    if (!_WaitCancellable(300, () => !RunningStrategy))
-        return "failed"
-    Send("{WheelDown}")
-    if (!_WaitCancellable(300, () => !RunningStrategy))
-        return "failed"
-    ActivateRoblox()
+        _TurnCamera("Right", 1500)
+        if (!_WaitCancellable(300, () => !RunningStrategy))
+            return "failed"
+        Send("{WheelDown}")
+        if (!_WaitCancellable(300, () => !RunningStrategy))
+            return "failed"
+        ActivateRoblox()
 
-    SendEvent("{sc011 down}")
-    try _WaitCancellable(3400, () => !RunningStrategy)
-    finally try SendEvent("{sc011 up}")
-    if (!_WaitCancellable(300, () => !RunningStrategy))
-        return "failed"
+        SendEvent("{sc011 down}")
+        try _WaitCancellable(3500, () => !RunningStrategy)
+        finally try SendEvent("{sc011 up}")
+        if (!_WaitCancellable(300, () => !RunningStrategy))
+            return "failed"
 
-    LogToConsole("Trying to find: " gamemap ". Please wait..")
-    FoundSlot := _FindMapSlotOnBoard()
-    if (FoundSlot = 0 && RunningStrategy) {
-        Sleep(700)
-        FoundSlot := _FindMapSlotOnBoard()
-    }
-    if (!RunningStrategy)
-        return "failed"
-
-    if (FoundSlot = 0) {
-        LogToConsole(gamemap " is not on the map board! Voting veto...", true, false)
-        if (_VoteVetoOnBoard()) {
-            FoundSlot := _FindMapSlotOnBoard()
-            if (FoundSlot = 0 && RunningStrategy) {
-                Sleep(1500)
-                FoundSlot := _FindMapSlotOnBoard()
+        getRobloxPos(,, &w, &h)
+        seenE := false
+        Loop 3 {
+            if (!RunningStrategy)
+                return "failed"
+            e_pr := AdvancedImageSearch("Resources\e_prompt.png", 0, 0, w, h, 0.6, 1.5)
+            if (e_pr.score >= 0.65) {
+                seenE := true
+                break
             }
+            Sleep(150)
+        }
+
+        if (!seenE) {
+            attempts++
+            if (attempts >= 5) {
+                LogToConsole("The macro can't see the E prompt after 5 attempts! Reloading...", true)
+                SafeReload()
+                return "failed"
+            }
+            LogToConsole("The macro can't see the E prompt (" e_pr.score "), resetting...", true, false)
+            continue
+        }
+
+        LogToConsole("Trying to find: " gamemap ". Please wait..")
+        FoundSlot := _FindMapSlotOnBoard()
+        if (FoundSlot = 0 && RunningStrategy) {
+            Sleep(700)
+            FoundSlot := _FindMapSlotOnBoard()
         }
         if (!RunningStrategy)
             return "failed"
-    }
 
-    if (FoundSlot = 0) {
-        LogToConsole(gamemap " is still not on the map board after the veto! Restarting the game to look again...", true, false)
-        _LeaveAndRejoinForMap()
-        return "failed"
-    }
+        if (FoundSlot = 0) {
+            LogToConsole(gamemap " is not on the map board! Voting veto...", true, false)
+            if (_VoteVetoOnBoard()) {
+                FoundSlot := _FindMapSlotOnBoard()
+                if (FoundSlot = 0 && RunningStrategy) {
+                    Sleep(1500)
+                    FoundSlot := _FindMapSlotOnBoard()
+                }
+            }
+            if (!RunningStrategy)
+                return "failed"
+        }
 
-    LogToConsole(gamemap " found in slot " FoundSlot, true, false)
-    return _WalkToBoardSlotAndStart(FoundSlot, 400)
+        if (FoundSlot = 0) {
+            LogToConsole(gamemap " is still not on the map board after the veto! Restarting the game to look again...", true, false)
+            _LeaveAndRejoinForMap()
+            return "failed"
+        }
+
+        LogToConsole(gamemap " found in slot " FoundSlot, true, false)
+        return _WalkToBoardSlotAndStart(FoundSlot, 400)
+    }
 }
 
 _WalkToBoardSlotAndStart(FoundSlot, forwardMs) {
