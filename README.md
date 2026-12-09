@@ -14,7 +14,8 @@ Requirements: Windows 10 or later, Roblox in windowed mode, Windows display scal
 - **Record**: record a strategy live in Roblox with configurable hotkeys.
 - **Party**: run several accounts together (see below).
 - **Discord**: webhook reports and pings.
-- **Settings**: keybinds, delays, VIP server and VIP Map Select.
+- **Settings**: keybinds, delays, VIP server and Override Booth (use the override booth instead of the map board for normal matches).
+- **Map selection**: normal matches pick the map from the board like Hardcore. If it is missing the macro votes veto once, then restarts the game and looks again.
 - **Tools**: standalone Auto Spin, Open Consumables, and Auto Skip tools.
 
 ## Party mode

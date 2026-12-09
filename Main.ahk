@@ -75,7 +75,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.7.0"
+ver := "1.3.8.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3157,7 +3157,7 @@ SetEditPadding(VipLinkCtrl, 8)
 VipLinkCtrl.OnEvent("Change", (*) => SetTimer(DebouncedCheckVip, -750))
 DllCall("user32\SendMessageW", "Ptr", VipLinkCtrl.Hwnd, "UInt", 0x1501, "Ptr", 1, "WStr", "https://www.roblox.com/games/...")
 
-global VipMapSelectionCtrl := BlueCheckbox(MainGui, 545, 305, 117, "VIP Map Select", VipMapSelection, true, "s8.5", "16161A")
+global VipMapSelectionCtrl := BlueCheckbox(MainGui, 545, 305, 117, "Override Booth", VipMapSelection, true, "s8.5", "16161A")
 VipMapSelectionCtrl.OnEvent("Click", (*) => SaveAllSettingsQuiet())
 
 MainGui.SetFont("s9 Bold c3A86FF", "Segoe UI")
@@ -3463,9 +3463,9 @@ global ChangelogItems := [
     { type: "item", cat: "FEATURE", title: "PARTY TAB", col: "c3A86FF",
       cause: "> Reason for Change:`n  • The macro could only farm solo, and party members had no way to tell each other what to do or when to start.",
       fix:   "> Feature Details:`n  • Party members now coordinate through a free, encrypted relay (ntfy.sh over HTTPS). Share one Room Code and every account knows when to invite, join, start, and return to the lobby. Messages are signed with the Room Code. Type your Roblox username in the Party tab. Invalid party settings are caught before the macro starts." },
-    { type: "item", cat: "FEATURE", title: "VIP MAP SELECT", col: "c3A86FF",
-      cause: "> Reason for Change:`n  • Normal matches could only use the override button, so a specific map could not be chosen.",
-      fix:   "> Feature Details:`n  • The new VIP Map Select checkbox on the Settings tab picks the wanted map from the board in normal matches. If the map is not on the board, the macro leaves and rejoins until it appears." },
+    { type: "item", cat: "FEATURE", title: "MAP BOARD SELECTION", col: "c3A86FF",
+      cause: "> Reason for Change:`n  • Normal matches always walked to the override booth (S then A) even when VIP Map Select was off.",
+      fix:   "> Feature Details:`n  • Normal matches now select the map from the board like Hardcore. If the wanted map is not on the board, the macro votes veto once; if it is still missing, it restarts the game and looks again. Turn on the Override Booth checkbox on the Settings tab to use the old override booth instead." },
     { type: "item", cat: "FEATURE", title: "EVERY MODIFIER AND SETTING", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Only some strategy modifiers and settings were available in the interface.",
       fix:   "> Feature Details:`n  • All 13 strategy modifiers (including Jailed) are on the Main and Record tabs. The Settings tab now includes the Sell keybind, Recording Hotkeys, Always on Top, and Auto Close Chat." },
@@ -7369,6 +7369,29 @@ _FindMapSlotOnBoard() {
     return 0
 }
 
+_VoteVetoOnBoard() {
+    global RunningStrategy
+    getRobloxPos(,, &w, &h)
+    clicked := false
+    Loop 3 {
+        if (!RunningStrategy)
+            return false
+        resVeto := AdvancedImageSearch("Resources\Veto.png", 0, 0, w, h, 0.5, 1.5)
+        if (resVeto.status == "success" && resVeto.score > 0.65) {
+            ClickRobloxUI(resVeto.x, resVeto.y)
+            clicked := true
+            break
+        }
+        Sleep(250)
+    }
+    if (!clicked) {
+        LogToConsole("Veto button not found on screen. Clicking its usual position...", true, false)
+        ClickRobloxUI(ScaleX(1152), ScaleY(834))
+    }
+    ; Give the vote time to pass and the board time to refresh
+    return _WaitCancellable(4500, () => !RunningStrategy)
+}
+
 _LeaveAndRejoinForMap() {
     global RunningStrategy, StateFile, gamemap
     if (!RunningStrategy)
@@ -7423,9 +7446,22 @@ _SelectHardcoreSlotMap(resetFirst := false, fallbackToOverrideOnMiss := false, r
         if (!RunningStrategy)
             return "failed"
 
+        if (FoundSlot = 0 && rejoinOnMiss) {
+            LogToConsole(gamemap " is not on the map board! Voting veto...", true, false)
+            if (_VoteVetoOnBoard()) {
+                FoundSlot := _FindMapSlotOnBoard()
+                if (FoundSlot = 0 && RunningStrategy) {
+                    Sleep(1500)
+                    FoundSlot := _FindMapSlotOnBoard()
+                }
+            }
+            if (!RunningStrategy)
+                return "failed"
+        }
+
         if (FoundSlot = 0) {
             if (rejoinOnMiss) {
-                LogToConsole(gamemap " is not on the map board! Leaving and rejoining until it appears...", true, false)
+                LogToConsole(gamemap " is still not on the map board after the veto! Restarting the game to look again...", true, false)
                 _LeaveAndRejoinForMap()
                 return "failed"
             }
@@ -7509,10 +7545,11 @@ SelectMap(readyX := ScaleX(963), readyY := ScaleY(838), retryCount := 0) {
     closeChat()
 
     isHardcoreMode := (difficulty = "Hardcore" || difficulty = "Voidcore")
-    useVipBoard := (!isHardcoreMode && (VipMapSelection = 1 || VipMapSelection = true))
-    useOverrideSelector := !isHardcoreMode && !useVipBoard
+    useOverrideBooth := (VipMapSelection = 1 || VipMapSelection = true)
+    useBoard := !isHardcoreMode && !useOverrideBooth
+    useOverrideSelector := !isHardcoreMode && useOverrideBooth
 
-    if (useVipBoard) {
+    if (useBoard) {
         if (_SelectHardcoreSlotMap(false, false, true) != "selected" || !RunningStrategy)
             return
     } else if (isHardcoreMode && retryCount = 0) {
