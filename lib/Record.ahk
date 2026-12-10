@@ -766,11 +766,17 @@ AlignCameraHK(*) {
     }
     RecNotify("Aligning camera...", 1200)
     LogToConsole("Recording: aligning camera.")
-    if (InArray(SpecialMaps, gamemap)) {
-        functionName := gamemap "Path"
-        %functionName%()
-    } else {
-        AlignCamera()
+    try {
+        if (InArray(SpecialMaps, gamemap)) {
+            functionName := gamemap "Path"
+            %functionName%()
+        } else {
+            AlignCamera()
+        }
+    } catch as err {
+        LogToConsole("Camera alignment failed: " err.Message " (line " err.Line ")")
+        RecNotify("Camera alignment failed: " err.Message, 5000)
+        return
     }
     ToolTip()
 }

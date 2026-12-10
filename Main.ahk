@@ -77,7 +77,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.27.0"
+ver := "1.3.28.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3539,6 +3539,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "CTRL+T CAMERA ALIGN NOT MOVING THE MOUSE", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • The camera alignment was rewritten and no longer matched the original: it moved to the screen centre and used a different click and drag sequence, and any error was hidden behind the game.",
+      fix:   "> Fix Details:`n  • Alignment now follows the original sequence (close chat, move to the camera spot, hold right button, drag down, release, zoom out with the mouse wheel) and errors are shown on screen and in the console." },
     { type: "item", cat: "FIX", title: "CAMERA ALIGNMENT IGNORED BY ROBLOX", col: "cEF4444",
       cause: "> Cause of Bug:`n  • Roblox locks the cursor while the right mouse button is held, so the absolute mouse moves used to drag the camera produced no camera movement and Ctrl+T (and the macro's own alignment) did nothing.",
       fix:   "> Fix Details:`n  • The camera drag now uses relative mouse input, which Roblox reads as real mouse movement, so the camera tilts to the aligned view." },
@@ -8299,17 +8302,14 @@ activateTimescale() {
     }
 }
 
-; Roblox locks and recentres the cursor while the right button is held, so absolute MouseMove steps produce no
-; camera movement. Relative mouse_event deltas are read as raw input and always turn the camera.
-_DragCameraDown(distance, cancelFn := 0) {
+; Roblox locks and recentres the cursor while the right button is held, so a plain MouseMove produces no camera
+; movement. Relative mouse_event deltas are read as raw input and always turn the camera.
+_DragCameraDown(distance) {
     global MouseDelay
-    stepPx := 30
     delayMs := Max(4, MouseDelay)
     moved := 0
     while (moved < distance) {
-        if (cancelFn && cancelFn())
-            return
-        step := Min(stepPx, distance - moved)
+        step := Min(30, distance - moved)
         DllCall("mouse_event", "UInt", 0x0001, "Int", 0, "Int", step, "UInt", 0, "Ptr", 0)
         moved += step
         Sleep(delayMs)
@@ -8317,51 +8317,35 @@ _DragCameraDown(distance, cancelFn := 0) {
 }
 
 AlignCamera(move := true, skipZoom := false, log := true, cancelFn := 0) {
-    global MoveEnabled, MoveDirection, MoveDuration, IsRestarting, MouseDelay
+    global MoveEnabled, MoveDirection, MoveDuration, IsRestarting
     if (IsRestarting || (cancelFn && cancelFn()))
         return
     if (log) {
         LogToConsole("Aligning camera")
     }
-    closeChat()
+    try closeChat()
     if (IsRestarting || (cancelFn && cancelFn()))
         return
 
     getRobloxPos(&rx, &ry, &rw, &rh)
 
     rightHeld := false
-    zoomHeld := false
     moveHeld := false
     try {
-        MouseMove(rw/2, rh/2, 0)
-        if (!_WaitCancellable(80, cancelFn))
+        MouseMove(rw/2, rh/2.5)
+        if (!_WaitCancellable(50, cancelFn))
             return
-        MouseMove(1, 1, 0, "R")
-        MouseMove(-1, -1, 0, "R")
-        Click("Right Down")
+        SendInput("{RButton down}")
         rightHeld := true
-        if (!_WaitCancellable(70, cancelFn))
+        if (!_WaitCancellable(30, cancelFn))
             return
-        _DragCameraDown(rh, cancelFn)
-        Sleep(30)
-        Click("Right Up")
+        MouseMove(0, rh/8,, "R")
+        _DragCameraDown(rh)
+        Sleep(25)
+        SendInput("{RButton Up}")
         rightHeld := false
-        If (!skipZoom) {
-            if (!_WaitCancellable(200, cancelFn))
-                return
-            SendEvent("{o down}")
-            zoomHeld := true
-            if (cancelFn) {
-                if (!_WaitCancellable(750, cancelFn))
-                    return
-            } else {
-                HyperSleep(750)
-            }
-            SendEvent("{o up}")
-            zoomHeld := false
-            if (!_WaitCancellable(200, cancelFn))
-                return
-        }
+        If (!skipZoom)
+            Send("{WheelDown 30}")
         if (MoveEnabled && !IsRestarting && move) {
             if (!_WaitCancellable(200, cancelFn))
                 return
@@ -8378,9 +8362,7 @@ AlignCamera(move := true, skipZoom := false, log := true, cancelFn := 0) {
         }
     } finally {
         if (rightHeld)
-            try Click("Right Up")
-        if (zoomHeld)
-            try SendEvent("{o up}")
+            try SendInput("{RButton Up}")
         if (moveHeld)
             try SendEvent("{" MoveDirection " up}")
     }
