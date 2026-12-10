@@ -1135,8 +1135,6 @@ ShowRecordingHotkeysDialog(*) {
             dlg.Show("w" w " h" h)
         dHwnd := dlg.Hwnd
         Loop {
-            if (!WinExist("ahk_id " dHwnd))
-                break
             if (result.saved) {
                 if (_RecHotkeysCommit(boxes, defs)) {
                     break
@@ -1144,6 +1142,8 @@ ShowRecordingHotkeysDialog(*) {
                 result.saved := false
                 dlg.Show("NA")
             }
+            if (!WinExist("ahk_id " dHwnd))
+                break
             Sleep(20)
         }
     } finally {

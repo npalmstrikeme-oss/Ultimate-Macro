@@ -77,7 +77,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.22.0"
+ver := "1.3.23.0"
 
 A_MaxHotkeysPerInterval := 9999
 
