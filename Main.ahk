@@ -77,7 +77,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.28.0"
+ver := "1.3.29.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3539,6 +3539,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "CTRL+T CAMERA ALIGN NOW IDENTICAL TO ORIGINAL", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • Align Camera still differed from the original macro: it waited for the keys to be released, forced Roblox to the front, added extra drag input and checked a different chat pixel.",
+      fix:   "> Fix Details:`n  • The hotkey now runs immediately and uses the original alignment code 1:1 (move, right-hold, drag, release, wheel zoom out). Errors are still shown on screen." },
     { type: "item", cat: "FIX", title: "CTRL+T CAMERA ALIGN NOT MOVING THE MOUSE", col: "cEF4444",
       cause: "> Cause of Bug:`n  • The camera alignment was rewritten and no longer matched the original: it moved to the screen centre and used a different click and drag sequence, and any error was hidden behind the game.",
       fix:   "> Fix Details:`n  • Alignment now follows the original sequence (close chat, move to the camera spot, hold right button, drag down, release, zoom out with the mouse wheel) and errors are shown on screen and in the console." },
@@ -8302,20 +8305,6 @@ activateTimescale() {
     }
 }
 
-; Roblox locks and recentres the cursor while the right button is held, so a plain MouseMove produces no camera
-; movement. Relative mouse_event deltas are read as raw input and always turn the camera.
-_DragCameraDown(distance) {
-    global MouseDelay
-    delayMs := Max(4, MouseDelay)
-    moved := 0
-    while (moved < distance) {
-        step := Min(30, distance - moved)
-        DllCall("mouse_event", "UInt", 0x0001, "Int", 0, "Int", step, "UInt", 0, "Ptr", 0)
-        moved += step
-        Sleep(delayMs)
-    }
-}
-
 AlignCamera(move := true, skipZoom := false, log := true, cancelFn := 0) {
     global MoveEnabled, MoveDirection, MoveDuration, IsRestarting
     if (IsRestarting || (cancelFn && cancelFn()))
@@ -8340,7 +8329,6 @@ AlignCamera(move := true, skipZoom := false, log := true, cancelFn := 0) {
         if (!_WaitCancellable(30, cancelFn))
             return
         MouseMove(0, rh/8,, "R")
-        _DragCameraDown(rh)
         Sleep(25)
         SendInput("{RButton Up}")
         rightHeld := false
@@ -9997,7 +9985,7 @@ closeChat(log := true) {
     if (!AutoCloseChat)
         return
     getRobloxPos(&pX, &pY, &w, &h)
-    chatColor := PixelGetColor(pX + 140, pY + 29, "RGB")
+    chatColor := PixelGetColor(pX + 138, pY + 37, "RGB")
     r1 := (chatColor >> 16) & 0xFF, g1 := (chatColor >> 8) & 0xFF, b1 := chatColor & 0xFF
     r2 := 0xF4, g2 := 0xF5, b2 := 0xF8
     diff := Sqrt((r1-r2)**2 + (g1-g2)**2 + (b1-b2)**2)

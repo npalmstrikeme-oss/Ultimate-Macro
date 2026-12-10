@@ -254,7 +254,8 @@ RegisterRecordingHotkeys() {
         if (pair[1] = "")
             continue
         try {
-            handler := RegExMatch(pair[1], "^[~*$]*[\^+!#]") && !InStr(pair[1], "Button") ? _RecAfterModifiersUp.Bind(pair[2]) : pair[2]
+            ; Align Camera runs immediately with the modifier still held, exactly like the original macro
+            handler := pair[2] != AlignCameraHK && RegExMatch(pair[1], "^[~*$]*[\^+!#]") && !InStr(pair[1], "Button") ? _RecAfterModifiersUp.Bind(pair[2]) : pair[2]
             Hotkey(pair[1], handler, "On")
             RecRegisteredKeys.Push(pair[1])
         } catch as err {
@@ -760,12 +761,6 @@ SellTowerHK(*) {
 
 AlignCameraHK(*) {
     global gamemap, SpecialMaps
-    if (!ActivateRoblox()) {
-        RecNotify("Roblox was not found, so the camera could not be aligned.")
-        return
-    }
-    RecNotify("Aligning camera...", 1200)
-    LogToConsole("Recording: aligning camera.")
     try {
         if (InArray(SpecialMaps, gamemap)) {
             functionName := gamemap "Path"
@@ -776,9 +771,7 @@ AlignCameraHK(*) {
     } catch as err {
         LogToConsole("Camera alignment failed: " err.Message " (line " err.Line ")")
         RecNotify("Camera alignment failed: " err.Message, 5000)
-        return
     }
-    ToolTip()
 }
 
 RecordInputsHK(*) {
