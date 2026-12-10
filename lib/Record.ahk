@@ -489,11 +489,11 @@ UpdateTowerIndicator(towerID) {
     tg.BackColor := hasPath ? "1A1A1A" : "FFFFFF"
 
     idLen := StrLen(towerID)
-    fontSize := idLen <= 3 ? "s12" : idLen <= 5 ? "s8" : idLen <= 8 ? "s6" : idLen <= 11 ? "s4" : "s3"
+    fontSize := idLen <= 3 ? "s10" : idLen <= 5 ? "s8" : idLen <= 8 ? "s6" : idLen <= 11 ? "s4" : "s3"
     tg.SetFont("bold " fontSize " " (hasPath ? "cFFFFFF" : "c000000"), "Segoe UI")
-    tg.Add("Text", "x0 y0 w32 h24 Center BackgroundTrans 0x200", towerID)
+    tg.Add("Text", "x0 y0 w30 h17 Center BackgroundTrans 0x200", towerID)
     tg.SetFont("s8 norm", "Segoe UI")
-    tg.Add("Text", "x0 y22 w32 h8 Center BackgroundTrans 0x200", tower.level)
+    tg.Add("Text", "x0 y16 w30 h14 Center BackgroundTrans 0x200", tower.level)
     tg.Show("x" x " y" y " w32 h32 NoActivate")
     WinSetTransparent(150, "ahk_id " tg.Hwnd)
     tower.hwnd := tg.Hwnd
