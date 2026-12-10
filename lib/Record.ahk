@@ -132,7 +132,8 @@ RecDialog(title, prompt, kind := "input", default := "", choices := "") {
         for i, label in choices {
             col := Mod(i - 1, perRow)
             row := Floor((i - 1) / perRow)
-            b := dlg.Add("Text", "x" (16 + col * (bw + gap)) " y" (y + row * 32) " w" bw " h26 Center +Border Background1E1E24 0x200", label)
+            shown := (i <= 9 && label != i) ? i ". " label : label
+            b := dlg.Add("Text", "x" (16 + col * (bw + gap)) " y" (y + row * 32) " w" bw " h26 Center +Border Background1E1E24 0x200", shown)
             b.OnEvent("Click", _RecDialogHandler(dlg, result, label))
         }
         y += Ceil(choices.Length / perRow) * 32 + 6
@@ -158,6 +159,8 @@ RecDialog(title, prompt, kind := "input", default := "", choices := "") {
     dlg.OnEvent("Close", (*) => dlg.Destroy())
     h := y + 16
 
+    numberKeys := []
+    numberCond := 0
     g_ModalDepth += 1
     try {
         placed := false
@@ -175,9 +178,31 @@ RecDialog(title, prompt, kind := "input", default := "", choices := "") {
         if (kind != "choice")
             edit.Focus()
         dHwnd := dlg.Hwnd
+        if (kind = "choice") {
+            try WinActivate("ahk_id " dHwnd)
+            numberCond := (*) => WinExist("ahk_id " dHwnd)
+            HotIf(numberCond)
+            for i, label in choices {
+                if (i > 9)
+                    break
+                pick := _RecDialogHandler(dlg, result, label)
+                for prefix in ["", "Numpad"]
+                    try {
+                        Hotkey(prefix i, pick, "On")
+                        numberKeys.Push(prefix i)
+                    }
+            }
+            HotIf()
+        }
         while (WinExist("ahk_id " dHwnd))
             Sleep(20)
     } finally {
+        if (numberKeys.Length) {
+            HotIf(numberCond)
+            for key in numberKeys
+                try Hotkey(key, "Off")
+            HotIf()
+        }
         g_ModalDepth := Max(0, g_ModalDepth - 1)
         try dlg.Destroy()
     }
@@ -193,7 +218,10 @@ IsRecordingActive(*) {
     global Recording
     if (!Recording)
         return false
-    return WinActive("Roblox ahk_exe RobloxPlayerBeta.exe") || WinActive("Roblox ahk_exe ApplicationFrameHost.exe")
+    ; Like the original macro, recording hotkeys work anywhere while recording, except in this macro's own
+    ; windows, so typing in a dialog is never swallowed.
+    hwnd := WinExist("A")
+    return !(hwnd && WinGetPID("ahk_id " hwnd) = ProcessExist())
 }
 
 RegisterRecordingHotkeys() {
@@ -732,12 +760,19 @@ SellTowerHK(*) {
 
 AlignCameraHK(*) {
     global gamemap, SpecialMaps
+    if (!ActivateRoblox()) {
+        RecNotify("Roblox was not found, so the camera could not be aligned.")
+        return
+    }
+    RecNotify("Aligning camera...", 1200)
+    LogToConsole("Recording: aligning camera.")
     if (InArray(SpecialMaps, gamemap)) {
         functionName := gamemap "Path"
         %functionName%()
     } else {
         AlignCamera()
     }
+    ToolTip()
 }
 
 RecordInputsHK(*) {
