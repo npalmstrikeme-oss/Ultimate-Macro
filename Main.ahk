@@ -77,7 +77,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.26.0"
+ver := "1.3.27.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3539,6 +3539,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "CAMERA ALIGNMENT IGNORED BY ROBLOX", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • Roblox locks the cursor while the right mouse button is held, so the absolute mouse moves used to drag the camera produced no camera movement and Ctrl+T (and the macro's own alignment) did nothing.",
+      fix:   "> Fix Details:`n  • The camera drag now uses relative mouse input, which Roblox reads as real mouse movement, so the camera tilts to the aligned view." },
     { type: "item", cat: "FIX", title: "PARTY STUCK WAITING FOR LOBBY", col: "cEF4444",
       cause: "> Cause of Bug:`n  • A member's lobby announcement was sent only once, so if the host missed it the host waited for the lobby forever.",
       fix:   "> Fix Details:`n  • Clients now wait for the relay connection before announcing and repeat their state every few seconds, so a missed message is recovered." },
@@ -8296,6 +8299,23 @@ activateTimescale() {
     }
 }
 
+; Roblox locks and recentres the cursor while the right button is held, so absolute MouseMove steps produce no
+; camera movement. Relative mouse_event deltas are read as raw input and always turn the camera.
+_DragCameraDown(distance, cancelFn := 0) {
+    global MouseDelay
+    stepPx := 30
+    delayMs := Max(4, MouseDelay)
+    moved := 0
+    while (moved < distance) {
+        if (cancelFn && cancelFn())
+            return
+        step := Min(stepPx, distance - moved)
+        DllCall("mouse_event", "UInt", 0x0001, "Int", 0, "Int", step, "UInt", 0, "Ptr", 0)
+        moved += step
+        Sleep(delayMs)
+    }
+}
+
 AlignCamera(move := true, skipZoom := false, log := true, cancelFn := 0) {
     global MoveEnabled, MoveDirection, MoveDuration, IsRestarting, MouseDelay
     if (IsRestarting || (cancelFn && cancelFn()))
@@ -8322,7 +8342,7 @@ AlignCamera(move := true, skipZoom := false, log := true, cancelFn := 0) {
         rightHeld := true
         if (!_WaitCancellable(70, cancelFn))
             return
-        MouseMove(0, rh, 3+MouseDelay, "R")
+        _DragCameraDown(rh, cancelFn)
         Sleep(30)
         Click("Right Up")
         rightHeld := false
