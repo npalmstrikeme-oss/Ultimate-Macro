@@ -226,13 +226,22 @@ RegisterRecordingHotkeys() {
         if (pair[1] = "")
             continue
         try {
-            Hotkey(pair[1], pair[2], "On")
+            handler := RegExMatch(pair[1], "^[~*$]*[\^+!#]") && !InStr(pair[1], "Button") ? _RecAfterModifiersUp.Bind(pair[2]) : pair[2]
+            Hotkey(pair[1], handler, "On")
             RecRegisteredKeys.Push(pair[1])
         } catch as err {
             try LogToConsole("Could not register recording hotkey '" pair[1] "': " err.Message)
         }
     }
     HotIf()
+}
+
+; Combination hotkeys run only after Ctrl, Shift, Alt and Win are released, so the held modifier does not
+; turn the clicks and key presses the handler sends into Ctrl/Shift/Alt combinations.
+_RecAfterModifiersUp(handler, *) {
+    for k in ["Ctrl", "Shift", "Alt", "LWin", "RWin"]
+        KeyWait(k, "T1.5")
+    handler()
 }
 
 RecordSelectedModifierCodes() {
