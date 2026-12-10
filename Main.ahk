@@ -72,11 +72,12 @@ if (A_PtrSize == 4) {
 #Include lib\HyperSleep.ahk
 #Include lib\ImageSearch\ImageSearch.ahk
 #Include lib\JSON.ahk
+#Include lib\Keys.ahk
 #Include lib\Record.ahk
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.21.0"
+ver := "1.3.22.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -243,6 +244,8 @@ global CachedResV1 := 0, CachedResV2 := 0, ActivePathSelectTowerID := ""
 global RecordingsDir := A_AppData "\Ultimate_Macro\Recordings"
 try DirCreate(RecordingsDir)
 
+global StartKey := IniRead(SettingsFile, "Hotkeys", "Start", "F1")
+global StopKey := IniRead(SettingsFile, "Hotkeys", "Stop", "F2")
 global PlaceTowerKey := IniRead(SettingsFile, "RecordingHotkeys", "PlaceTowerKey", "f")
 global UpgradeTowerKey := IniRead(SettingsFile, "RecordingHotkeys", "UpgradeTowerKey", "^u")
 global AlignCameraKey := IniRead(SettingsFile, "RecordingHotkeys", "AlignCameraKey", "^t")
@@ -2774,6 +2777,11 @@ ResetConfigTool(*) {
     VipMapSelectionCtrl.Value := 0
     AlreadyInGame := 0
     AlreadyInGameCtrl.Value := 0
+    for d in RecordHotkeyDefs() {
+        %d[1]% := d[3]
+        try IniWrite(d[3], SettingsFile, d[4], d[5])
+    }
+    RegisterMacroHotkeys()
     _StopPendingConfigTimers()
 
     SaveWebhookSettingsInternal()
@@ -2931,6 +2939,7 @@ RegisterHover(Tab1_Stop, "18181C", "E4E4E7", "27272A", "FFFFFF", "Bold", "Bold")
 BuildRecordTab()
 BuildPartyTab()
 RegisterRecordingHotkeys()
+RegisterMacroHotkeys()
 
 global Tab4_Card1 := DarkCard(MainGui, 26, 88, 648, 96, "16161A", "27272A", true)
 MainGui.SetFont("s8.5 bold c3A86FF", "Segoe UI")
@@ -3012,71 +3021,61 @@ global Tab5_Line1 := MainGui.Add("Progress", "x38 y116 w295 h1 Hidden Background
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab5_Lbl1 := MainGui.Add("Text", "x38 y126 w90 h18 Hidden Background16161A", "Call of Arms")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global ChainKeyCtrl := MainGui.Add("Edit", "x142 y124 w30 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", ChainKey)
-ChainKeyCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
+global ChainKeyCtrl := MakeKeyBox(MainGui, 134, 124, 44, 20, ChainKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab5_Lbl2 := MainGui.Add("Text", "x188 y126 w95 h18 Hidden Background16161A", "Drop The Beat")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global BeatKeyCtrl := MainGui.Add("Edit", "x300 y124 w30 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", BeatKey)
-BeatKeyCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
+global BeatKeyCtrl := MakeKeyBox(MainGui, 286, 124, 44, 20, BeatKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab5_Lbl3 := MainGui.Add("Text", "x38 y149 w90 h18 Hidden Background16161A", "S. Caravan")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global CaravanKeyCtrl := MainGui.Add("Edit", "x142 y147 w30 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", CaravanKey)
-CaravanKeyCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
+global CaravanKeyCtrl := MakeKeyBox(MainGui, 134, 147, 44, 20, CaravanKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab5_Lbl44 := MainGui.Add("Text", "x188 y149 w90 h18 Hidden Background16161A", "Raise Dead")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global RaiseDeadKeyCtrl := MainGui.Add("Edit", "x300 y147 w30 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", RaiseDeadKey)
-RaiseDeadKeyCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
+global RaiseDeadKeyCtrl := MakeKeyBox(MainGui, 286, 147, 44, 20, RaiseDeadKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab5_Lbl55 := MainGui.Add("Text", "x38 y172 w90 h18 Hidden Background16161A", "Hologram")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global HologramKeyCtrl := MainGui.Add("Edit", "x142 y170 w30 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", HologramKey)
-HologramKeyCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
+global HologramKeyCtrl := MakeKeyBox(MainGui, 134, 170, 44, 20, HologramKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
 global Tab5_Lbl56 := MainGui.Add("Text", "x188 y172 w90 h18 Hidden Background16161A", "Reposition")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global RepoKeyCtrl := MainGui.Add("Edit", "x300 y170 w30 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", RepoKey)
-RepoKeyCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
+global RepoKeyCtrl := MakeKeyBox(MainGui, 286, 170, 44, 20, RepoKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
 
 global Tab5_KeybindDivider := MainGui.Add("Progress", "x38 y197 w295 h1 Hidden Background27272A", 0)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
-global Tab5_LblUPG := MainGui.Add("Text", "x38 y207 w52 h18 Background16161A Hidden", "Upgrade")
+global Tab5_LblUPG := MainGui.Add("Text", "x38 y207 w50 h18 Background16161A Hidden", "Upgrade")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global UpgradeTowerGCtrl := MainGui.Add("Edit", "x96 y205 w26 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", UpgradeTowerGKey)
-UpgradeTowerGCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
+global UpgradeTowerGCtrl := MakeKeyBox(MainGui, 90, 205, 38, 20, UpgradeTowerGKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
 
-global Tab5_VDiv1 := MainGui.Add("Progress", "x132 y204 w1 h22 Hidden Background27272A", 0)
-
-MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
-global Tab5_LblUPGBTM := MainGui.Add("Text", "x142 y207 w48 h18 Background16161A Hidden", "Bottom")
-MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global UpgradeTowerGBCtrl := MainGui.Add("Edit", "x196 y205 w26 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", UpgradeTowerGBKey)
-UpgradeTowerGBCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
-
-global Tab5_VDiv2 := MainGui.Add("Progress", "x232 y204 w1 h22 Hidden Background27272A", 0)
+global Tab5_VDiv1 := MainGui.Add("Progress", "x134 y204 w1 h22 Hidden Background27272A", 0)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
-global Tab5_Lbl99 := MainGui.Add("Text", "x242 y207 w46 h18 Background16161A Hidden", "Cancel")
+global Tab5_LblUPGBTM := MainGui.Add("Text", "x142 y207 w44 h18 Background16161A Hidden", "Bottom")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global CancelPlacementKeyCtrl := MainGui.Add("Edit", "x296 y205 w26 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", CancelPlacementKey)
-CancelPlacementKeyCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
+global UpgradeTowerGBCtrl := MakeKeyBox(MainGui, 188, 205, 40, 20, UpgradeTowerGBKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
+
+global Tab5_VDiv2 := MainGui.Add("Progress", "x234 y204 w1 h22 Hidden Background27272A", 0)
 
 MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
-global Tab5_LblSell := MainGui.Add("Text", "x38 y231 w52 h18 Background16161A Hidden", "Sell")
+global Tab5_Lbl99 := MainGui.Add("Text", "x242 y207 w40 h18 Background16161A Hidden", "Cancel")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global SellTowerGCtrl := MainGui.Add("Edit", "x96 y229 w26 h20 Center Limit1 -E0x200 +Border Background0E0E11 Hidden", SellTowerGKey)
-SellTowerGCtrl.OnEvent("Change", (*) => SetTimer(SaveAllSettingsQuiet, -750))
-global Tab5_VDiv3 := MainGui.Add("Progress", "x132 y228 w1 h22 Hidden Background27272A", 0)
+global CancelPlacementKeyCtrl := MakeKeyBox(MainGui, 284, 205, 44, 20, CancelPlacementKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
+
+MainGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
+global Tab5_LblSell := MainGui.Add("Text", "x38 y231 w50 h18 Background16161A Hidden", "Sell")
 MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-global Tab5_BtnRecHotkeys := MainGui.Add("Text", "x142 y229 w180 h20 +Border 0x200 Center Background1E1E24 Hidden", "Recording Hotkeys")
+global SellTowerGCtrl := MakeKeyBox(MainGui, 90, 229, 38, 20, SellTowerGKey, _SettingsKeyChanged, false, _SettingsKeyValidate, true)
+global Tab5_VDiv3 := MainGui.Add("Progress", "x134 y228 w1 h22 Hidden Background27272A", 0)
+MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
+global Tab5_BtnRecHotkeys := MainGui.Add("Text", "x142 y229 w186 h20 +Border 0x200 Center Background1E1E24 Hidden", "Hotkeys (Start, Stop, Recording)")
 Tab5_BtnRecHotkeys.OnEvent("Click", ShowRecordingHotkeysDialog)
 RegisterHover(Tab5_BtnRecHotkeys, "1E1E24", "FFFFFF", "2563EB", "FFFFFF", "Norm", "Norm")
 
@@ -3461,6 +3460,9 @@ ChildGui.BackColor := "0E0E11"
 
 global ChangelogItems := [
     { type: "cat", title: "  ■  NEW FEATURES", col: "c3A86FF" },
+    { type: "item", cat: "FEATURE", title: "PRESS-TO-BIND HOTKEYS", col: "c3A86FF",
+      cause: "> Reason for Change:`n  • Keys had to be typed in by name, only one character was accepted, and numpad keys could not be told apart from normal keys, so hotkeys often did not work.",
+      fix:   "> Feature Details:`n  • Every keybind box now captures the key you press (Esc cancels), so numpad - and normal - are different keys. The Hotkeys dialog (Settings or Record tab) also lets you change the Start and Stop keys, accepts Ctrl, Shift, Alt and Win combinations, and rejects duplicates immediately. Start and Stop now work even while a modifier is held." },
     { type: "item", cat: "FEATURE", title: "AUTO UPDATER", col: "c3A86FF",
       cause: "> Reason for Change:`n  • New versions had to be downloaded and copied over by hand.",
       fix:   "> Feature Details:`n  • The macro checks the GitHub repository at startup and offers to install new versions. Only changed files are downloaded, each one is verified, and the previous files are restored if anything fails. Click the update label in the title bar to check manually. Your settings and existing strategies are never overwritten." },
@@ -3788,8 +3790,6 @@ RemoveInitialFocus() {
     ControlFocus(GuiTitleCtrl, "ahk_id " MainGui.Hwnd)
 }
 
-~F1:: StartStrategy(0, 0)
-~F2:: StopStrategy(0, 0)
 
 SelectTab(ctrl, *) {
     global CurrentTab, TabCtrl, TabLine, HoverTab, tabKeys
@@ -4448,7 +4448,7 @@ _RunUnifiedFixAll(env := 0, fromPreflight := false) {
             resMsg .= "• " mItem "`n"
     } else if (fixed.Length > 0) {
         resMsg .= fromPreflight
-            ? "All fixable issues are resolved! Press F1 / Start to run."
+            ? "All fixable issues are resolved! Press " KeyDisplay(StartKey) " / Start to run."
             : "All auto-fixable Windows & Roblox settings are updated!"
     } else {
         resMsg := "All auto-fixable Windows & Roblox settings are already at recommended values!"
@@ -5378,33 +5378,31 @@ SaveWebhookSettingsInternal() {
     }
 }
 
-NormalizeKey(keyName) {
-    if (keyName = "")
-        return ""
-
-    if !RegExMatch(keyName, "^([~!#^+<>*]*)(.*)$", &Match)
-        return keyName
-        
-    modifiers := Match[1]
-    pureKey   := Match[2]
-
-    if (StrLen(pureKey) > 1)
-        return keyName
-    
-    res := DllCall("User32.dll\VkKeyScanW", "UShort", Ord(pureKey), "Short")
-    vk := res & 0xFF
-    
-    if (vk = 0xFF || vk = 0)
-        return keyName
-    
-    sc := DllCall("User32.dll\MapVirtualKeyW", "UInt", vk, "UInt", 0, "UInt")
-    
-    if (!sc)
-        return keyName
-    
-    return modifiers . Format("sc{:03X}", sc)
+_KeyOrDefault(v, def) {
+    v := Trim(v)
+    return (v != "" && KeyCanon(v) != "") ? v : def
 }
 
+_SettingsKeyBoxes() {
+    global ChainKeyCtrl, BeatKeyCtrl, CaravanKeyCtrl, RaiseDeadKeyCtrl, HologramKeyCtrl, RepoKeyCtrl
+    global UpgradeTowerGCtrl, UpgradeTowerGBCtrl, CancelPlacementKeyCtrl, SellTowerGCtrl
+    return [ChainKeyCtrl, BeatKeyCtrl, CaravanKeyCtrl, RaiseDeadKeyCtrl, HologramKeyCtrl, RepoKeyCtrl
+          , UpgradeTowerGCtrl, UpgradeTowerGBCtrl, CancelPlacementKeyCtrl, SellTowerGCtrl]
+}
+
+; Rejects a key that another TDS keybind already uses.
+_SettingsKeyValidate(ctrl, newKey) {
+    canon := KeyCanon(newKey)
+    for box in _SettingsKeyBoxes() {
+        if (box != ctrl && box.Value != "" && KeyCanon(box.Value) = canon)
+            return "'" KeyDisplay(newKey) "' is already used by another keybind."
+    }
+    return ""
+}
+
+_SettingsKeyChanged(*) {
+    SetTimer(SaveAllSettingsQuiet, -300)
+}
 SaveAllSettingsQuiet(*) {
     SaveAllSettingsInternal()
 }
@@ -5426,47 +5424,29 @@ SaveAllSettingsInternal() {
         return
 
     try {
-        tempChainKey := SubStr(RegExReplace(ChainKeyCtrl.Value, "\s", ""), 1, 1)
-        tempBeatKey := SubStr(RegExReplace(BeatKeyCtrl.Value, "\s", ""), 1, 1)
-        tempCaravanKey := SubStr(RegExReplace(CaravanKeyCtrl.Value, "\s", ""), 1, 1)
-        tempCancelPlacementKey := SubStr(RegExReplace(CancelPlacementKeyCtrl.Value, "\s", ""), 1, 1)
-        tempUpgradeTowerGKey := SubStr(RegExReplace(UpgradeTowerGCtrl.Value, "\s", ""), 1, 1)
-        tempUpgradeTowerGBKey := SubStr(RegExReplace(UpgradeTowerGBCtrl.Value, "\s", ""), 1, 1)
-        
-        if (tempChainKey = "")           
-            tempChainKey := "C"
-        if (tempBeatKey = "")            
-            tempBeatKey  := "B"
-        if (tempCaravanKey = "")         
-            tempCaravanKey := "J"
-        if (tempCancelPlacementKey = "") 
-            tempCancelPlacementKey := "Q"
-        if (tempUpgradeTowerGKey = "")
-            tempUpgradeTowerGKey := "E"
-        if (tempUpgradeTowerGBKey = "")
-            tempUpgradeTowerGBKey := "Z"
+        tempChainKey := _KeyOrDefault(ChainKeyCtrl.Value, "C")
+        tempBeatKey := _KeyOrDefault(BeatKeyCtrl.Value, "B")
+        tempCaravanKey := _KeyOrDefault(CaravanKeyCtrl.Value, "J")
+        tempCancelPlacementKey := _KeyOrDefault(CancelPlacementKeyCtrl.Value, "Q")
+        tempUpgradeTowerGKey := _KeyOrDefault(UpgradeTowerGCtrl.Value, "E")
+        tempUpgradeTowerGBKey := _KeyOrDefault(UpgradeTowerGBCtrl.Value, "Z")
+        tempSellKey := _KeyOrDefault(SellTowerGCtrl.Value, "")
+        tempRaiseDeadKey := _KeyOrDefault(RaiseDeadKeyCtrl.Value, "V")
+        tempHologramKey := _KeyOrDefault(HologramKeyCtrl.Value, "K")
+        tempRepoKey := _KeyOrDefault(RepoKeyCtrl.Value, "L")
 
         UsedKeys := Map()
-        
-        KeysToCheck := [
-            {val: NormalizeKey(tempChainKey), name: "Call of Arms Ability"},
-            {val: NormalizeKey(tempBeatKey), name: "Drop the Beat Ability"},
-            {val: NormalizeKey(tempCaravanKey), name: "Support Caravan Ability"},
-            {val: NormalizeKey(tempCancelPlacementKey), name: "Cancel Placement"},
-            {val: NormalizeKey(tempUpgradeTowerGKey), name: "Upgrade Tower (TDS keybind)"},
-            {val: NormalizeKey(tempUpgradeTowerGBKey), name: "Upgrade Bottom Path (TDS keybind)"}
-        ]
-        tempSellKey := SubStr(RegExReplace(SellTowerGCtrl.Value, "\s", ""), 1, 1)
-        if (tempSellKey != "")
-            KeysToCheck.Push({val: NormalizeKey(tempSellKey), name: "Sell Tower (TDS keybind)"})
-
         hasKeyError := false
-        for item in KeysToCheck {
-            if (item.val = "" || UsedKeys.Has(item.val)) {
+        for k in [tempChainKey, tempBeatKey, tempCaravanKey, tempCancelPlacementKey, tempUpgradeTowerGKey
+                , tempUpgradeTowerGBKey, tempSellKey, tempRaiseDeadKey, tempHologramKey, tempRepoKey] {
+            if (k = "")
+                continue
+            canon := KeyCanon(k)
+            if (UsedKeys.Has(canon)) {
                 hasKeyError := true
                 break
             }
-            UsedKeys[item.val] := item.name
+            UsedKeys[canon] := true
         }
 
         if (!hasKeyError) {
@@ -5477,22 +5457,21 @@ SaveAllSettingsInternal() {
             UpgradeTowerGKey := tempUpgradeTowerGKey
             UpgradeTowerGBKey := tempUpgradeTowerGBKey
             SellTowerGKey := tempSellKey
+            RaiseDeadKey := tempRaiseDeadKey
+            HologramKey := tempHologramKey
+            RepoKey := tempRepoKey
             _IniWriteIfChanged(SettingsFile, "Hotkeys", "SellTower", SellTowerGKey)
-
             _IniWriteIfChanged(SettingsFile, "Hotkeys", "Chain", ChainKey)
             _IniWriteIfChanged(SettingsFile, "Hotkeys", "Beat", BeatKey)
             _IniWriteIfChanged(SettingsFile, "Hotkeys", "Caravan", CaravanKey)
             _IniWriteIfChanged(SettingsFile, "Hotkeys", "CancelPlacement", CancelPlacementKey)
             _IniWriteIfChanged(SettingsFile, "Hotkeys", "UpgradeTower", UpgradeTowerGKey)
             _IniWriteIfChanged(SettingsFile, "Hotkeys", "UpgradeBottom", UpgradeTowerGBKey)
+            _IniWriteIfChanged(SettingsFile, "Hotkeys", "RaiseTheDead", RaiseDeadKey)
+            _IniWriteIfChanged(SettingsFile, "Hotkeys", "Hologram", HologramKey)
+            _IniWriteIfChanged(SettingsFile, "Hotkeys", "Repo", RepoKey)
+            RegisterRecordingHotkeys()
         }
-
-        tempRaiseDeadKey := SubStr(RegExReplace(RaiseDeadKeyCtrl.Value, "\s", ""), 1, 1)
-        tempHologramKey  := SubStr(RegExReplace(HologramKeyCtrl.Value, "\s", ""), 1, 1)
-        tempRepoKey      := SubStr(RegExReplace(RepoKeyCtrl.Value, "\s", ""), 1, 1)
-        RaiseDeadKey := (tempRaiseDeadKey != "") ? tempRaiseDeadKey : "V"
-        HologramKey  := (tempHologramKey  != "") ? tempHologramKey  : "K"
-        RepoKey      := (tempRepoKey      != "") ? tempRepoKey      : "L"
 
         TimeScaleMode := (TimeScaleModeCtrl.Text = "") ? "OFF" : TimeScaleModeCtrl.Text
         VipLink := VipLinkCtrl.Value
@@ -5520,9 +5499,6 @@ SaveAllSettingsInternal() {
         UpgradeDelay := IsInteger(UpgradeDelayCtrl.Value) ? Max(0, Integer(UpgradeDelayCtrl.Value)) : 200
         ScrollDelay := IsInteger(ScrollDelayCtrl.Value) ? Max(0, Integer(ScrollDelayCtrl.Value)) : 1000
         
-        _IniWriteIfChanged(SettingsFile, "Hotkeys", "RaiseTheDead", RaiseDeadKey)
-        _IniWriteIfChanged(SettingsFile, "Hotkeys", "Hologram", HologramKey)
-        _IniWriteIfChanged(SettingsFile, "Hotkeys", "Repo", RepoKey)
         _IniWriteIfChanged(SettingsFile, "Options", "TimeScaleMode", TimeScaleMode)
         _IniWriteIfChanged(SettingsFile, "Options", "VipLink", VipLink)
         _IniWriteIfChanged(SettingsFile, "Options", "UseVipServer", UseVipServer)

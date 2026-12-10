@@ -1048,23 +1048,26 @@ RecordSaveSetup(*) {
 }
 
 RecordHotkeyDefs() {
+    ; [variable, label, default, ini section, ini key]
     static defs := [
-        ["PlaceTowerKey", "Place Tower", "f"],
-        ["UpgradeTowerKey", "Record Upgrade", "^u"],
-        ["SellTowerKey", "Sell Tower", "^x"],
-        ["ChangeTargetsKey", "Change Targets", "^vkC0"],
-        ["AlignCameraKey", "Align Camera", "^t"],
-        ["ChangeDJTrackKey", "DJ Track", "^d"],
-        ["DeleteTowerRecordingKey", "Delete Tower", "^b"],
-        ["RecordInputsKey", "Record Inputs", "^+e"],
-        ["HoloKey", "Clone Tower", "^!h"]
+        ["StartKey", "Start Macro", "F1", "Hotkeys", "Start"],
+        ["StopKey", "Stop Macro", "F2", "Hotkeys", "Stop"],
+        ["PlaceTowerKey", "Place Tower", "f", "RecordingHotkeys", "PlaceTowerKey"],
+        ["UpgradeTowerKey", "Record Upgrade", "^u", "RecordingHotkeys", "UpgradeTowerKey"],
+        ["SellTowerKey", "Sell Tower", "^x", "RecordingHotkeys", "SellTowerKey"],
+        ["ChangeTargetsKey", "Change Targets", "^vkC0", "RecordingHotkeys", "ChangeTargetsKey"],
+        ["AlignCameraKey", "Align Camera", "^t", "RecordingHotkeys", "AlignCameraKey"],
+        ["ChangeDJTrackKey", "DJ Track", "^d", "RecordingHotkeys", "ChangeDJTrackKey"],
+        ["DeleteTowerRecordingKey", "Delete Tower", "^b", "RecordingHotkeys", "DeleteTowerRecordingKey"],
+        ["RecordInputsKey", "Record Inputs", "^+e", "RecordingHotkeys", "RecordInputsKey"],
+        ["HoloKey", "Clone Tower", "^!h", "RecordingHotkeys", "HoloKey"]
     ]
     return defs
 }
 
 ShowRecordingHotkeysDialog(*) {
     global MainGui, SettingsFile, g_ModalDepth, Recording
-    global PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey, SellTowerKey
+    global StartKey, StopKey, PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey, SellTowerKey
     global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey
     if (g_ModalDepth > 0)
         return
@@ -1073,20 +1076,21 @@ ShowRecordingHotkeysDialog(*) {
     w := 560
     mainVisible := false
     try mainVisible := (DllCall("IsWindowVisible", "Ptr", MainGui.Hwnd) && WinGetMinMax("ahk_id " MainGui.Hwnd) != -1)
-    dlg := Gui((mainVisible ? "+Owner" MainGui.Hwnd " " : "") "-Caption +Border +AlwaysOnTop", "Recording Hotkeys")
+    dlg := Gui((mainVisible ? "+Owner" MainGui.Hwnd " " : "") "-Caption +Border +AlwaysOnTop", "Hotkeys")
     dlg.BackColor := "16161A"
     dlg.Add("Progress", "x0 y0 w" w " h34 Disabled Background0A0A0A", 0)
     dlg.SetFont("s9.5 bold c3A86FF", "Segoe UI")
-    hdr := dlg.Add("Text", "x14 y7 w300 h20 BackgroundTrans", "Recording Hotkeys")
+    hdr := dlg.Add("Text", "x14 y7 w300 h20 BackgroundTrans", "Hotkeys")
     hdr.OnEvent("Click", (*) => PostMessage(0xA1, 2, , , "ahk_id " dlg.Hwnd))
     dlg.SetFont("s9 norm cA1A1AA", "Segoe UI")
     dlg.Add("Text", "x" (w - 30) " y6 w22 h22 Center BackgroundTrans 0x200", "✕").OnEvent("Click", (*) => dlg.Destroy())
     dlg.Add("Progress", "x0 y34 w" w " h1 Disabled Background27272A", 0)
 
     dlg.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
-    dlg.Add("Text", "x16 y44 w" (w - 32) " h32 Background16161A", "These keys only work while a recording is running and Roblox is the active window. Use AutoHotkey key names: ^ is Ctrl, + is Shift, and ! is Alt.")
+    dlg.Add("Text", "x16 y44 w" (w - 32) " h32 Background16161A", "Click a box, then press the key or combination you want (hold Ctrl, Shift or Alt first for a combination). Esc cancels. Recording keys only work while recording with Roblox active.")
 
-    edits := Map()
+    boxes := Map()
+    validate := (ctrl, newKey) => _RecHotkeyConflict(boxes, defs, ctrl, newKey)
     for i, d in defs {
         col := Mod(i - 1, 2)
         row := (i - 1) // 2
@@ -1094,10 +1098,7 @@ ShowRecordingHotkeysDialog(*) {
         y := 88 + row * 30
         dlg.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
         dlg.Add("Text", "x" x " y" (y + 3) " w110 h18 Background16161A", d[2])
-        dlg.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
-        ed := dlg.Add("Edit", "x" (x + 114) " y" y " w130 h22 -E0x200 +Border Background0E0E11", %d[1]%)
-        SetEditPadding(ed, 6)
-        edits[d[1]] := ed
+        boxes[d[1]] := MakeKeyBox(dlg, x + 114, y, 130, 22, %d[1]%, 0, true, validate, false, "s8.5")
     }
     y := 88 + Ceil(defs.Length / 2) * 30 + 4
     dlg.SetFont("s8 w400 c71717A", "Segoe UI")
@@ -1106,7 +1107,7 @@ ShowRecordingHotkeysDialog(*) {
 
     result := {saved: false}
     onSave := (*) => (result.saved := true, dlg.Hide())
-    onReset := (*) => (_RecHotkeyFill(edits, defs, true))
+    onReset := (*) => (_RecHotkeyFill(boxes, defs, true))
     dlg.SetFont("s8.5 w500 cFFFFFF", "Segoe UI")
     bReset := dlg.Add("Text", "x16 y" y " w120 h26 Center +Border Background1E1E24 0x200", "Reset Defaults")
     bReset.OnEvent("Click", onReset)
@@ -1137,7 +1138,7 @@ ShowRecordingHotkeysDialog(*) {
             if (!WinExist("ahk_id " dHwnd))
                 break
             if (result.saved) {
-                if (_RecHotkeysCommit(edits, defs)) {
+                if (_RecHotkeysCommit(boxes, defs)) {
                     break
                 }
                 result.saved := false
@@ -1151,51 +1152,50 @@ ShowRecordingHotkeysDialog(*) {
     }
 }
 
-_RecHotkeyFill(edits, defs, useDefaults) {
-    global PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey, SellTowerKey
-    global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey
-    for d in defs
-        edits[d[1]].Value := useDefaults ? d[3] : %d[1]%
+; Returns an error message if another hotkey in the dialog already uses newKey.
+_RecHotkeyConflict(boxes, defs, ctrl, newKey) {
+    canon := KeyCanon(newKey)
+    for d in defs {
+        other := boxes[d[1]]
+        if (other != ctrl && other.Value != "" && KeyCanon(other.Value) = canon)
+            return "'" KeyDisplay(newKey) "' is already used for '" d[2] "'."
+    }
+    return ""
 }
 
-_RecHotkeysCommit(edits, defs) {
+_RecHotkeyFill(boxes, defs, useDefaults) {
+    global StartKey, StopKey, PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey, SellTowerKey
+    global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey
+    for d in defs
+        boxes[d[1]].Value := useDefaults ? d[3] : %d[1]%
+}
+
+_RecHotkeysCommit(boxes, defs) {
     global SettingsFile
-    global PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey, SellTowerKey
+    global StartKey, StopKey, PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey, SellTowerKey
     global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey
     seen := Map()
     values := Map()
     for d in defs {
-        v := Trim(edits[d[1]].Value)
-        if (v = "") {
-            ModernMsgBox("Recording Hotkeys", "The '" d[2] "' hotkey cannot be empty.", "OK", "WARNING")
+        v := Trim(boxes[d[1]].Value)
+        canon := KeyCanon(v)
+        if (canon = "") {
+            ModernMsgBox("Hotkeys", "The '" d[2] "' hotkey is empty or not a valid key.", "OK", "WARNING")
             return false
         }
-        if (seen.Has(StrLower(v))) {
-            ModernMsgBox("Recording Hotkeys", "'" v "' is used for both '" seen[StrLower(v)] "' and '" d[2] "'. Every hotkey must be different.", "OK", "WARNING")
+        if (seen.Has(canon)) {
+            ModernMsgBox("Hotkeys", "'" KeyDisplay(v) "' is used for both '" seen[canon] "' and '" d[2] "'. Every hotkey must be different.", "OK", "WARNING")
             return false
         }
-        seen[StrLower(v)] := d[2]
+        seen[canon] := d[2]
         values[d[1]] := v
     }
 
-    HotIf(IsRecordingActive)
-    try {
-        for key, v in values {
-            try {
-                Hotkey(v, (*) => 0, "Off")
-            } catch {
-                HotIf()
-                ModernMsgBox("Recording Hotkeys", "'" v "' is not a valid AutoHotkey hotkey.", "OK", "WARNING")
-                return false
-            }
-        }
-    }
-    HotIf()
-
     for d in defs {
         %d[1]% := values[d[1]]
-        try IniWrite(values[d[1]], SettingsFile, "RecordingHotkeys", d[1])
+        try IniWrite(values[d[1]], SettingsFile, d[4], d[5])
     }
     RegisterRecordingHotkeys()
+    RegisterMacroHotkeys()
     return true
 }
