@@ -77,7 +77,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.29.0"
+ver := "1.3.30.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -375,12 +375,11 @@ savedStartTime := IniRead(StateFile, "State", "StartTime", 0)
 if (savedStartTime != 0)
     AutorunStartTime := Integer(savedStartTime)
 
+global g_AutoResume := false
 if (autoRun = 1 && autoStrat != "" && FileExist(autoStrat)) {
     LoadStrategyFile(autoStrat)
     RunningStrategy := true
-    ShowDebugConsole()
-    ActivateRoblox()
-    RunStrategy()
+    g_AutoResume := true
 } else {
     if (conflictTool := _FindConflictingMultiClientTool()) {
         MsgBox("Conflicting program detected:`n" conflictTool "`n`nFor this script to work properly, please close all Roblox multi-client utilities.`nPlease close them and try again.", "Error", 48)
@@ -3539,6 +3538,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "F2 NOT STOPPING THE MACRO", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • After the macro restarted itself between matches, the resumed run blocked the startup, so the Start and Stop hotkeys were never registered and F2 did nothing. The restart watchdog could also still be working when F2 was pressed.",
+      fix:   "> Fix Details:`n  • A resumed run now starts only after startup finishes, so F1 and F2 always work. The watchdog also watches the Stop key and stops the run itself if the macro did not.`n  • The watchdog no longer leaves the game on a momentary glitch: Roblox must be gone for 8 seconds and a disconnect popup must be seen twice in a row." },
     { type: "item", cat: "FIX", title: "CTRL+T CAMERA ALIGN NOW IDENTICAL TO ORIGINAL", col: "cEF4444",
       cause: "> Cause of Bug:`n  • Align Camera still differed from the original macro: it waited for the keys to be released, forced Roblox to the front, added extra drag input and checked a different chat pixel.",
       fix:   "> Fix Details:`n  • The hotkey now runs immediately and uses the original alignment code 1:1 (move, right-hold, drag, release, wheel zoom out). Errors are still shown on screen." },
@@ -3750,7 +3752,8 @@ AppMouseWheel(wParam, lParam, msg, hwnd) {
 OnMessage(0x020A, AppMouseWheel)
 
 MainGui.Title := "Ultimate Macro"
-MainGui.Show("w700 h350")
+if (!g_AutoResume)
+    MainGui.Show("w700 h350")
 
 MainGui.Opt(AlwaysOnTop ? "+AlwaysOnTop" : "-AlwaysOnTop")
 
@@ -3766,14 +3769,29 @@ if (Strategy1Path != "" && FileExist(Strategy1Path)) {
 }
 
 SetTimer(Hoverwatchdog, 35)
-SetTimer(() => Updater.ShowResult(), -1500)
-SetTimer(() => Updater.AutoCheck(), -8000)
+if (!g_AutoResume) {
+    SetTimer(() => Updater.ShowResult(), -1500)
+    SetTimer(() => Updater.AutoCheck(), -8000)
+}
 if (autoRun != "1" && autoRun != 1) {
     if (!FirstLaunchWelcomeDone)
         SetTimer(_RunFirstLaunchWelcome, -250)
 }
 
 OnMessage(0x0201, WM_LBUTTONDOWN_Drag)
+
+; The resumed strategy runs only after startup finishes, so the Start/Stop hotkeys are already registered.
+if (g_AutoResume)
+    SetTimer(_AutoResumeStrategy, -1)
+
+_AutoResumeStrategy(*) {
+    global RunningStrategy
+    if (!RunningStrategy)
+        return
+    ShowDebugConsole()
+    ActivateRoblox()
+    RunStrategy()
+}
 
 _RunFirstLaunchWelcome(*) {
     global FirstLaunchWelcomeDone, SettingsFile, TabCtrl, RunningStrategy, g_StartingStrategy, RestartLock, autoRun

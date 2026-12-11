@@ -5,7 +5,7 @@
 ListLines(False)
 KeyHistory(0)
 
-#MaxThreads 2
+#MaxThreads 4
 SetTitleMatchMode(1)
 
 CoordMode("Mouse", "Client")
@@ -75,6 +75,45 @@ if (A_Args.Length < 1) {
 
 MainPID := A_Args[1]
 
+; Failsafe for the Stop hotkey: if the main script is busy, restarting or already gone and did not stop the run
+; itself, the watchdog stops it.
+global StopKeyRaw := Trim(IniRead(SettingsFile, "Hotkeys", "Stop", "F2"))
+if (StopKeyRaw = "")
+    StopKeyRaw := "F2"
+SetTimer(WatchStopKey, 15)
+
+WatchStopKey() {
+    static handling := false
+    if (handling || !_StopKeyDown())
+        return
+    handling := true
+    try {
+        Sleep(1500)
+        if (!ReadIniIntSafe(StateFile, "State", "Running", 0))
+            return
+        try IniWrite(0, StateFile, "State", "Running")
+        try IniDelete(StateFile, "State", "Strategy")
+        try IniDelete(StateFile, "State", "StartTime")
+        try IniDelete(StateFile, "State", "ForceRobloxRestart")
+        RestartMain()
+    } finally {
+        handling := false
+    }
+}
+
+_StopKeyDown() {
+    global StopKeyRaw
+    mods := "", base := StopKeyRaw
+    if (RegExMatch(StopKeyRaw, "^([\^+!#]*)(.+)$", &m))
+        mods := m[1], base := m[2]
+    for pair in [["^", "Ctrl"], ["+", "Shift"], ["!", "Alt"], ["#", "LWin"]] {
+        if (InStr(mods, pair[1]) && !GetKeyState(pair[2], "P"))
+            return false
+    }
+    try return GetKeyState(base, "P") ? true : false
+    return false
+}
+
 if (WebhookEnabled && WebhookLink != "" && WebhookScreenshots = "1") {
     screenshotDelay := Random(25000, 300000)
     SetTimer(TakeRandomScreenshot, screenshotDelay)
@@ -96,7 +135,7 @@ Loop 60 {
     Sleep(500)
 }
 loopCounter := 0
-
+robloxMissingSince := 0, errImgHits := 0, errOcrHits := 0
 Loop {
     if !ReadIniIntSafe(StateFile, "State", "Running", 0)
         ExitApp()
@@ -115,12 +154,20 @@ Loop {
     if (!robloxHwnd) {
         if !ReadIniIntSafe(StateFile, "State", "Running", 0)
             ExitApp()
+        if (!robloxMissingSince)
+            robloxMissingSince := A_TickCount
+        ; The window can disappear for a moment (fullscreen toggle, loading); only a lasting absence means Roblox closed.
+        if (A_TickCount - robloxMissingSince < 8000) {
+            Sleep(300)
+            continue
+        }
         if (WebhookEnabled && WebhookLink != "") {
             SendScreenshot(,"Roblox is not running!")
         }
         RestartMain()
         return
     }
+    robloxMissingSince := 0
 
     rx := 0, ry := 0, w := 0, h := 0
     try WinGetClientPos(&rx, &ry, &w, &h, "ahk_id " robloxHwnd)
@@ -155,17 +202,23 @@ Loop {
             discX2 := rx + Round(w * 0.75)
             discY2 := ry + Round(h * 0.75)
 
-            isErrPopup := false
-            if ImageSearch(&FoundX, &FoundY, discX1, discY1, discX2, discY2, "*26 Resources/Disconnected.png")
-            || ImageSearch(&FoundX, &FoundY, discX1, discY1, discX2, discY2, "*26 Resources/disconnected2.png") {
-                isErrPopup := true
-            } else if (Mod(loopCounter, 6) == 0) {
+            ocrChecked := false
+            isErrImg := ImageSearch(&FoundX, &FoundY, discX1, discY1, discX2, discY2, "*26 Resources/Disconnected.png")
+                || ImageSearch(&FoundX, &FoundY, discX1, discY1, discX2, discY2, "*26 Resources/disconnected2.png")
+            isErrOcr := false
+            if (!isErrImg && Mod(loopCounter, 6) == 0) {
                 try {
+                    ocrChecked := true
                     errOcr := OCR.FromRect(discX1, discY1, discX2 - discX1, discY2 - discY1, {lang: GetOcrLangCode(), scale: 1.5}).Text
                     if RegExMatch(errOcr, "i)(Join\s*Error|Error\s*Code\s*:?\s*\d+|Http\s*error|Disconnected|Lost\s*connection|Same\s*account\s*launched)")
-                        isErrPopup := true
+                        isErrOcr := true
                 }
             }
+            ; A popup must be seen twice in a row so a single misread frame never makes the macro leave the game.
+            errImgHits := isErrImg ? errImgHits + 1 : 0
+            if (ocrChecked)
+                errOcrHits := isErrOcr ? errOcrHits + 1 : 0
+            isErrPopup := (errImgHits >= 2 || errOcrHits >= 2)
             if (isErrPopup) {
                 CoordMode("Pixel", "Client")
                 if (WebhookEnabled && WebhookLink != "") {
