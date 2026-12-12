@@ -78,7 +78,7 @@ if (A_PtrSize == 4) {
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.35.0"
+ver := "1.3.36.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3541,6 +3541,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "LOOK-ALIKE BUTTONS CONFUSED", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • Some buttons look almost the same (the DJ track icons, and the green Restart Match and Play Again buttons), so the image search could match the wrong one. The DJ also never checked that a track was really picked, and Restart or Play Again could be chosen wrongly.",
+      fix:   "> Fix Details:`n  • The macro now compares look-alike buttons and ignores a match when another button fits the same spot better. The DJ skips the click when the wanted track is already selected, and checks that the track list closed after a pick, clicking again if not." },
     { type: "item", cat: "FIX", title: "DJ CLICKS THE WRONG TRACK", col: "cEF4444",
       cause: "> Cause of Bug:`n  • The DJ track list is a menu that opens when you click the current track. The macro mistook the current track (purple) for the wanted one, clicked it, opened the menu and never picked a track.",
       fix:   "> Fix Details:`n  • It now tells the three track icons apart, rejects false matches, opens the track list by clicking the current track when the wanted track is not shown, then clicks the wanted track. The log shows what it saw." },
@@ -6773,6 +6776,16 @@ _PartyShouldClickRestart() {
     return PlayerRole = "Host"
 }
 
+; Green end-screen buttons look alike. True when a different button matches the same spot better.
+_BetterButtonAt(res, imgs, x, y, w, h, scaleStep := 0.05) {
+    for img in imgs {
+        other := AdvancedImageSearch(img, x, y, w, h, 0.5, 1.5, scaleStep)
+        if (other.status = "success" && other.score > res.score && Abs(other.x - res.x) < 40 && Abs(other.y - res.y) < 25)
+            return true
+    }
+    return false
+}
+
 _TryClickRestartBtn(w, h) {
     global IsRestarting, RunningStrategy, MultiplayerEnabled, PlayerRole
     resRestart := AdvancedImageSearch("Resources\Restart.png", 0, h * 0.5, w, h * 0.5, 0.5, 1.5)
@@ -6784,6 +6797,8 @@ _TryClickRestartBtn(w, h) {
         if (resRestart2.status == "success" && resRestart2.score > 0.64)
             res := resRestart2
     }
+    if (IsObject(res) && _BetterButtonAt(res, ["Resources\PlayAgain.png"], 0, h * 0.5, w, h * 0.5, 0.025))
+        res := 0
     if (!IsObject(res) || !RunningStrategy)
         return false
 
@@ -6802,6 +6817,8 @@ _TryClickPlayAgainBtn(w, h) {
     global RunningStrategy, MultiplayerEnabled, PlayerRole
     resReplay := AdvancedImageSearch("Resources\PlayAgain.png", 0, h * 0.5, w, h * 0.5, 0.5, 1.5, 0.025)
     if (resReplay.status != "success" || resReplay.score <= 0.64 || !RunningStrategy)
+        return false
+    if (_BetterButtonAt(resReplay, ["Resources\Restart.png", "Resources\Restart2.png"], 0, h * 0.5, w, h * 0.5))
         return false
 
     LogToConsole("Play Again detected, returning to map selection...")
@@ -9258,6 +9275,7 @@ SetDJTrack(track) {
         pleaseWaitRetries := 0
         iconMisses := 0
         menuClicks := 0
+        clickRetries := 0
         skipUiCheck := false
         Loop {
             if (!RunningStrategy)
@@ -9288,6 +9306,11 @@ SetDJTrack(track) {
 
             scan := _DJScan(trackName)
             DJTrack := scan.want
+            if (IsObject(DJTrack) && !IsObject(scan.other) && menuClicks = 0) {
+                ; Only the wanted icon is visible and no list is open: it is already the current track.
+                LogToConsole("DJ track is already " track)
+                break
+            }
             if (!IsObject(DJTrack) && IsObject(scan.other) && menuClicks < 3) {
                 ; The wanted track is not shown yet: open the track list by clicking the current track.
                 menuClicks++
@@ -9327,9 +9350,27 @@ SetDJTrack(track) {
                         break
                     }
                     LogToConsole("Need to wait before swithcing the track. Waiting 5 seconds...")
+                    menuClicks := 0
                     if (!_SleepWhileRunning(4500, true))
                         return
                     continue
+                } else if (menuClicks > 0 && clickRetries < 2) {
+                    ; The list was opened by us, so after a good pick it must be closed. If the list is still
+                    ; open the click did not register: click the wanted track again.
+                    Sleep(350)
+                    recheck := _DJScan(trackName)
+                    if (IsObject(recheck.want) && IsObject(recheck.other)) {
+                        Sleep(500)
+                        recheck := _DJScan(trackName)
+                    }
+                    if (IsObject(recheck.want) && IsObject(recheck.other)) {
+                        clickRetries++
+                        LogToConsole("DJ track list is still open, clicking " trackName " again...", true, false)
+                        MouseMove(cx, cy)
+                        skipUiCheck := true
+                        continue
+                    }
+                    LogToConsole("Successfully changed DJ track to " track)
                 } else {
                     LogToConsole("Successfully changed DJ track to " track)
                 }
