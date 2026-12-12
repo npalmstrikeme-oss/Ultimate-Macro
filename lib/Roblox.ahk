@@ -77,9 +77,9 @@ ActivateRoblox()
         if (!WinActive("ahk_id " hwnd)) {
             SendEvent("{LAlt down}{LAlt up}")
             WinActivate("ahk_id " hwnd)
-            WinWaitActive("ahk_id " hwnd,, 0.15)
+            WinWaitActive("ahk_id " hwnd,, 0.4)
         }
-        return 1
+        return WinActive("ahk_id " hwnd) ? 1 : 0
     } catch {
         return 0
     }

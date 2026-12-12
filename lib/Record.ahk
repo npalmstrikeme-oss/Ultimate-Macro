@@ -417,9 +417,11 @@ StopRecord(*) {
     for step in RecordedSteps
         content .= step "`n"
     try {
-        if (FileExist(filePath))
-            FileDelete(filePath)
-        FileAppend(content, filePath)
+        tmpPath := filePath ".tmp"
+        if (FileExist(tmpPath))
+            FileDelete(tmpPath)
+        FileAppend(content, tmpPath)
+        FileMove(tmpPath, filePath, true)
     } catch as err {
         ModernMsgBox("Save Failed", "The strategy could not be saved:`n" err.Message, "OK", "WARNING")
         return

@@ -57,12 +57,13 @@ PartyStartNet() {
     }
 }
 
-PartyAnnounce(phase, cycle := 0) {
+PartyAnnounce(phase, cycle := -1) {
     if (!PartyNet.Active)
         return
     if (PartyNet.Name = "")
         PartyNet.Name := RegExReplace(PartyMyName(), "\W")
-    PartyNet.Announce(phase, cycle)
+    ; Phases of the current match use cycle Round+1, so a peer still reporting the previous match's "end" is never counted.
+    PartyNet.Announce(phase, cycle < 0 ? PartyNet.Round + 1 : cycle)
 }
 
 PartyNetLeave(reason) {
@@ -382,8 +383,18 @@ checkCondition(*) {
     getRobloxPos(, , &w, &h)
     half := Round(w * 0.5)
     result := AdvancedImageSearch("Resources/" img ".png", half, 0, w - half, h)
-    found := (result.score > 0.8)
+    found := (result.status = "success" && result.score > 0.8)
+    if (result.status != "success")
+        return
 
+    static misses := 0
+    if (LeaveCondition != "All") {
+        ; A loading screen or popup can hide the player count, so require several misses in a row.
+        misses := found ? 0 : misses + 1
+        if (misses < 3)
+            return
+        misses := 0
+    }
     if (LeaveCondition = "All" && found) {
         LogToConsole("Every other player has left. Closing Roblox and reloading the macro...", true)
         CloseRoblox()

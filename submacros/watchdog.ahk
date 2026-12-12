@@ -373,7 +373,7 @@ SendInfo(matchResult := "") {
 
         ocrExpArea := ""
         pBitmapExp := Gdip_BitmapFromScreen(expAreaX . "|" . expAreaY . "|" . expAreaW . "|" . expAreaH)
-        if (pBitmapExp) {
+        if (pBitmapExp > 0) {
             pExpResized := 0, GExp := 0
             try {
                 sEW := Round(expAreaW * 1.5), sEH := Round(expAreaH * 1.5)
@@ -494,7 +494,7 @@ SendInfo(matchResult := "") {
 
         ocrCards := ""
         pBitmapCards := Gdip_BitmapFromScreen(cardsPanelX . "|" . cardsPanelY . "|" . cardsPanelW . "|" . cardsPanelH)
-        if (pBitmapCards) {
+        if (pBitmapCards > 0) {
             pCardsResized := 0, G1 := 0
             try {
                 scaleW := Round(cardsPanelW * 2.5), scaleH := Round(cardsPanelH * 2.5)
@@ -833,7 +833,7 @@ _ReadEndGameInfoOcr(winClientX, winClientY, w, h) {
 
     ocrInfo := ""
     pBitmapInfo := Gdip_BitmapFromScreen(infoX . "|" . infoY . "|" . InfoW . "|" . InfoH)
-    if (pBitmapInfo) {
+    if (pBitmapInfo > 0) {
         pBitmapInfoResized := 0, G2 := 0
         try {
             scaleIW := Round(InfoW * 1.5), scaleIH := Round(InfoH * 1.5)

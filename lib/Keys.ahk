@@ -138,7 +138,9 @@ _KeyCapDown(state, allowCombo, ih, vk, sc) {
 _KeyCapUp(state, ih, vk, sc) {
     if (state.done || !_KeyIsModifierVK(vk))
         return
-    state.held.Delete(_KeyModGroup(vk))
+    grp := _KeyModGroup(vk)
+    if (state.held.Has(grp))
+        state.held.Delete(grp)
     if (!state.sawKey && state.everHeld.Count = 1 && state.pendingMod != "") {
         state.result := state.pendingMod
         state.done := true

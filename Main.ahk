@@ -78,7 +78,7 @@ if (A_PtrSize == 4) {
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.36.0"
+ver := "1.3.37.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -1881,7 +1881,7 @@ _RunMapDetectCore(btnCtrl, stagePrefix, isCancelledFn, logSteps := false) {
             r.cancelled := true
             return r
         }
-        Click(resBar.x - ScaleX(90), resBar.y + 80)
+        Click(resBar.x - ScaleX(90), resBar.y + ScaleY(80))
         if (!_WaitCancellable(400, isCancelledFn)) {
             r.cancelled := true
             return r
@@ -3541,6 +3541,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "STABILITY AND CLICK FIXES", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • Several clicks (clone hover, Brawler reposition, veto) were written without brackets and never ran. Party waits could be satisfied by the previous match, the party relay could run out of its daily message limit, and Roblox could be closed after one bad check or never finish closing.",
+      fix:   "> Fix Details:`n  • Those clicks now run, party waits only count the current match, the relay sends far fewer messages, and Roblox closing is bounded and recovers after an error popup. Also fixed: tab hover highlight, a stuck Shift key, saved Hardcore map selection, stale Ready position, atomic strategy saving, and a safer reload." },
     { type: "item", cat: "FIX", title: "LOOK-ALIKE BUTTONS CONFUSED", col: "cEF4444",
       cause: "> Cause of Bug:`n  • Some buttons look almost the same (the DJ track icons, and the green Restart Match and Play Again buttons), so the image search could match the wrong one. The DJ also never checked that a track was really picked, and Restart or Play Again could be chosen wrongly.",
       fix:   "> Fix Details:`n  • The macro now compares look-alike buttons and ignores a match when another button fits the same spot better. The DJ skips the click when the wanted track is already selected, and checks that the track list closed after a pick, clicking again if not." },
@@ -3920,7 +3923,7 @@ Hoverwatchdog(*) {
     MouseGetPos(&screenX, &screenY, &mouseWin, &mouseCtrl, 2)
     CoordMode("Mouse", oldMode)
 
-    curTutScroll := IsSet(Tut_ScrollY) ? Tut_ScrollY : -1
+    curTutScroll := tutScrollY
     if (screenX = lastX && screenY = lastY && mouseWin = lastWin && mouseCtrl = lastCtrl && CurrentTab = lastTab && curTutScroll = lastTutScrollY)
         return
     lastX := screenX, lastY := screenY, lastWin := mouseWin, lastCtrl := mouseCtrl, lastTab := CurrentTab, lastTutScrollY := curTutScroll
@@ -3933,7 +3936,7 @@ Hoverwatchdog(*) {
         Loop HoverTab.Length {
             if (hoverTabs[A_Index]) {
                 HoverTab[A_Index].Visible := false
-                if (CurrentTab != "Tab" A_Index)
+                if (CurrentTab != tabKeys[A_Index])
                     TabCtrl[A_Index].SetFont("cA1A1AA")
                 hoverTabs[A_Index] := false
             }
@@ -3993,7 +3996,7 @@ Hoverwatchdog(*) {
                 hoverTabs[A_Index] := true
             }
         } else if (hoverTabs[A_Index]) {
-            if (CurrentTab != "Tab" A_Index) {
+            if (CurrentTab != tabKeys[A_Index]) {
                 HoverTab[A_Index].Visible := false
                 TabCtrl[A_Index].SetFont("cA1A1AA")
             } else {
@@ -4259,9 +4262,14 @@ SetStrategy1(path) {
 }
 
 _LaunchStrategyAsync(*) {
-    global RunningStrategy, RestartLock
-    if (RunningStrategy && !RestartLock)
+    global RunningStrategy, RestartLock, DefaultMouseSpeed, MouseDelay, KeyDelay
+    if (RunningStrategy && !RestartLock) {
+        ; A new thread starts with the delays from startup, so apply any changed in Settings.
+        SetDefaultMouseSpeed(DefaultMouseSpeed)
+        SetMouseDelay(MouseDelay)
+        SetKeyDelay(KeyDelay)
         RunStrategy("", true)
+    }
 }
 
 PurgeConfigFilesInDir(dirPath) {
@@ -4685,7 +4693,7 @@ StartStrategy(*) {
 }
 
 _ReleaseMovementKeys() {
-    for k in ["w", "a", "s", "d", "o", "sc011", "sc01e", "sc01f", "sc020", "sc012"]
+    for k in ["w", "a", "s", "d", "o", "sc011", "sc01e", "sc01f", "sc020", "sc012", "sc02a", "RButton"]
         try SendEvent("{" k " up}")
 }
 
@@ -5130,7 +5138,7 @@ CloneTower(towerId, x, y, wait := 0) {
 
                     if PixelSearch(&Fx, &Fy, hoverX1, hoverY1, hoverX2, hoverY2, 0x99BFD4, 6) {
                         found := true
-                        MouseClick
+                        MouseClick()
                         break 2
                     }
                 }
@@ -5311,7 +5319,7 @@ BrawlerReposition(towerId, x, y) {
 
                 MouseMove(px,py)
                 Sleep 20
-                MouseClick
+                MouseClick()
 
                 sleep 400
 
@@ -5463,7 +5471,7 @@ SaveAllSettingsInternal() {
     global RaiseDeadKeyCtrl, HologramKeyCtrl, RepoKeyCtrl, TimeScaleModeCtrl, VipLinkCtrl, UseVipServerCtrl, VipMapSelectionCtrl, AlreadyInGameCtrl, DebugConsoleCtrl
     global UseRestartBtnCtrl, UsePlayAgainBtnCtrl, CheckTheMapCtrl, UseNumbersForHotbarCtrl, CollectPlaytimeRewardsCtrl, UseUpgradeHCtrl
     global MouseSpeedUpDown, MouseDelayUpDown, KeyDelayUpDown, UpgradeDelayCtrl, ScrollDelayCtrl
-    global SellTowerGKey, SellTowerGCtrl, AlwaysOnTop, AutoCloseChat, AlwaysOnTopCtrl, AutoCloseChatCtrl
+    global SellTowerGKey, SellTowerGCtrl, AlwaysOnTop, AutoCloseChat, AlwaysOnTopCtrl, AutoCloseChatCtrl, HardcoreMapSelection, HardcoreMapSelectionCtrl
 
     if !IsSet(MainGui) or !MainGui
         return
@@ -6034,7 +6042,7 @@ RunStrategy(stratFile := "", skipRestart := false) {
     global RunningStrategy, difficulty, MoveEnabled, MoveDirection, MoveDuration
     global unfocusX, unfocusY, UseTimeScale, TimeScaleMultiplier, TimeScaleMode, TimescaleDepleted
     global SettingsFile, requiredTowers, modifiers, LastOpenedTowerID
-    global AutorunStartTime, StateFile
+    global AutorunStartTime, StateFile, readyX, readyY
     global WebhookEnabled, gamemap, AutoEquip, IsRestarting
 
     if (RunningStrategy != true)
@@ -6109,6 +6117,10 @@ RunStrategy(stratFile := "", skipRestart := false) {
 
     if (!RunningStrategy)
         return
+    if (!inGameStart) {
+        readyX := 0
+        readyY := 0
+    }
     if (readyX = 0 && readyY = 0) {
         waitReady()
     }
@@ -6365,11 +6377,14 @@ ExecuteStep(step) {
 LowerGraphics() {
     ActivateRoblox()
     SendEvent("{SC02A down}")
-    Loop 10 {
-        SendEvent("{SC044}")
-        Sleep(20)
+    try {
+        Loop 10 {
+            SendEvent("{SC044}")
+            Sleep(20)
+        }
+    } finally {
+        SendEvent("{SC02A up}")
     }
-    SendEvent("{SC02A up}")
 }
 
 OpenTowersMenu(log := true, cancelFn := 0) {
@@ -7055,7 +7070,7 @@ RunRoblox(doReload := true, cancelFn := 0) {
                 LogToConsole("Roblox error detected while loading (" errReason "). Reconnecting...", true)
                 if (doReload) {
                     CloseRoblox()
-                    break
+                    continue 2
                 } else {
                     SetTimer(CheckPopups, 0)
                     return false
@@ -7118,8 +7133,11 @@ CloseRoblox() {
 	
 	if (ProcessExist("RobloxPlayerBeta.exe") || ProcessExist("RobloxPlayerLauncher.exe") || ProcessExist("RobloxCrashHandler.exe") || GetRobloxHWND()) {
 		for exeName in ["RobloxPlayerBeta.exe", "RobloxPlayerLauncher.exe", "RobloxCrashHandler.exe"] {
-			while (p := ProcessExist(exeName))
+			killDeadline := A_TickCount + 5000
+			while ((p := ProcessExist(exeName)) && A_TickCount < killDeadline) {
 				try ProcessClose(p)
+				Sleep(100)
+			}
 		}
 		if (GetRobloxHWND()) {
 			try {
@@ -7881,9 +7899,10 @@ SelectMap(readyX := ScaleX(963), readyY := ScaleY(838), retryCount := 0) {
             }
             Sleep(300)
             if (InArray(SpecialMaps, gamemap)) {
-                SelectionICON := AdvancedImageSearch("Resources/Maps/" gamemap "_Selection.png", Round(w*0.1),0,Round(w*0.7),h,0.5,1.5)
+                selPath := "Resources/Maps/" gamemap "_Selection.png"
+                SelectionICON := FileExist(selPath) ? AdvancedImageSearch(selPath, Round(w*0.1),0,Round(w*0.7),h,0.5,1.5) : {status: "error", score: 0}
             
-                if (SelectionICON.score >= 0.65)  { 
+                if (SelectionICON.status = "success" && SelectionICON.score >= 0.65)  { 
                     Click(SelectionICON.x, SelectionICON.y)
                 } else {
                     Click(res.x - ScaleX(90), res.y + ScaleY(80))
@@ -7928,11 +7947,11 @@ SelectMap(readyX := ScaleX(963), readyY := ScaleY(838), retryCount := 0) {
                 if (resVeto.status == "success" && resVeto.score > 0.65) {
                     MouseMove(resVeto.x, resVeto.y)
                     Sleep(30)
-                    MouseClick
+                    MouseClick()
                 } else {
                     MouseMove(ScaleX(1152), ScaleY(834))
                     Sleep(30)
-                    MouseClick
+                    MouseClick()
                 }
                 Sleep(300)
                 Send("{" SC_E " down}")
@@ -8319,7 +8338,14 @@ activateTimescale() {
         Sleep(250)
 
         res := AdvancedImageSearch("Resources/GetMore.png", Round(w * 0.25), Round(h * 0.45), Round(w * 0.50), Round(h * 0.55))
-        if (res.status = "success" && res.score >= 0.67) {
+        outOfTickets := (res.status = "success" && res.score >= 0.67)
+        if (outOfTickets) {
+            ; The confirm button looks like the Get More button: it must not match better.
+            confirmCheck := AdvancedImageSearch("Resources/confirm.png", Round(w * 0.25), Round(h * 0.45), Round(w * 0.50), Round(h * 0.55))
+            if (confirmCheck.status = "success" && confirmCheck.score > res.score)
+                outOfTickets := false
+        }
+        if (outOfTickets) {
             Click(res.x, res.y+55)
             LogToConsole("Failed to activate timescale! You are out of tickets. Timescale disabled until macro stops.", true, false)
             timescaleMention := (PingOnTimescale = 1) ? GetDiscordMention(WebhookUserID) : ""
@@ -10548,8 +10574,11 @@ SafeReload() {
             MainGui.Destroy()
     }
 
-    Reload()
-    RestartLock := false
+    try Reload()
+    Sleep(2000)
+    ; Reload() only returns when it failed
+    try Run('"' A_AhkPath '" "' A_ScriptFullPath '"')
+    ExitApp()
 }
 
 startWatchdog() {

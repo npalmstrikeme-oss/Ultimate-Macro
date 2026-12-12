@@ -82,6 +82,7 @@ AdvImageSearch(templatePath, ax := 0, ay := 0, aw := 0, ah := 0, minScale := 0.0
     static fallbackToken := 0
 
     if (!useFallback) {
+        DllCall("ntdll\RtlZeroMemory", "Ptr", structResult, "UPtr", 28)
 
         try {
             DllCall("image_search.dll\AdvancedImageSearch", 

@@ -27,6 +27,7 @@ class PartyNet {
     static Round := 0
     static Phase := ""
     static PhaseCycle := 0
+    static PhaseAt := 0
     static Peers := Map()
     static LeftNames := Map()
     static LastError := ""
@@ -140,6 +141,8 @@ class PartyNet {
     }
 
     static Announce(phase, cycle := 0) {
+        if (phase != this.Phase || cycle != this.PhaseCycle)
+            this.PhaseAt := A_TickCount
         this.Phase := phase
         this.PhaseCycle := cycle
         return this.Send("st", phase "," cycle)
@@ -147,8 +150,12 @@ class PartyNet {
 
     ; Peers only learn our state from messages they were connected for, so repeat it while idle.
     ; A lost or early announcement would otherwise leave the other side waiting forever.
+    ; The free relay caps messages per day, so repeat quickly only for a while after a state change.
     static Heartbeat() {
-        if (this.Phase = "" || A_TickCount - this.LastSend < 8000)
+        if (this.Phase = "")
+            return
+        gap := (A_TickCount - this.PhaseAt < 120000) ? 8000 : 90000
+        if (A_TickCount - this.LastSend < gap)
             return
         this.Announce(this.Phase, this.PhaseCycle)
     }
@@ -161,7 +168,9 @@ class PartyNet {
         return ""
     }
 
-    static CountReached(role, phase, cycle := 0) {
+    static CountReached(role, phase, cycle := -1) {
+        if (cycle < 0)
+            cycle := this.Round + 1
         count := 0
         want := this.Ranks[phase]
         for id, peer in this.Peers {
