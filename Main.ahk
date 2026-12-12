@@ -78,7 +78,7 @@ if (A_PtrSize == 4) {
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.34.0"
+ver := "1.3.35.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3541,6 +3541,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "DJ CLICKS THE WRONG TRACK", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • The DJ track list is a menu that opens when you click the current track. The macro mistook the current track (purple) for the wanted one, clicked it, opened the menu and never picked a track.",
+      fix:   "> Fix Details:`n  • It now tells the three track icons apart, rejects false matches, opens the track list by clicking the current track when the wanted track is not shown, then clicks the wanted track. The log shows what it saw." },
     { type: "item", cat: "FIX", title: "DJ TRACK CHANGE FAILING", col: "cEF4444",
       cause: "> Cause of Bug:`n  • The macro searched for the track icon only once in a narrow area and clicked it instantly, so a slow menu or a missed hover made it give up or click without effect.",
       fix:   "> Fix Details:`n  • It now retries the icon search up to 4 times, falls back to the whole window, and hovers before clicking. The log shows the match score when the icon is not found." },
@@ -9185,6 +9188,49 @@ _FindDJTrackIcon(trackName) {
     return best
 }
 
+; Finds the wanted track icon and, separately, any other track icon that is on screen (the
+; currently selected track, which opens the track list when clicked). A wanted match that
+; sits on top of a better-scoring different track icon is a false match and is rejected.
+_DJScan(trackName) {
+    names := ["red", "green", "purple"]
+    hits := Map()
+    for n in names
+        hits[n] := _FindDJTrackIcon(n)
+    want := ""
+    if (hits.Has(trackName)) {
+        want := hits[trackName]
+        if (want.status != "success" || want.score <= 0.6)
+            want := ""
+        else
+            for n, h in hits {
+                if (n = trackName || h.status != "success" || h.score <= want.score)
+                    continue
+                if (Abs(h.x - want.x) < 25 && Abs(h.y - want.y) < 25) {
+                    want := ""
+                    break
+                }
+            }
+    } else {
+        one := _FindDJTrackIcon(trackName)
+        if (one.status = "success" && one.score > 0.6)
+            want := one
+    }
+    other := ""
+    for n, h in hits {
+        if (n = trackName || h.status != "success" || h.score <= 0.6)
+            continue
+        if (IsObject(want) && Abs(h.x - want.x) < 25 && Abs(h.y - want.y) < 25)
+            continue
+        if (!IsObject(other) || h.score > other.score)
+            other := h
+    }
+    desc := ""
+    for n, h in hits
+        desc .= (desc = "" ? "" : ", ") n " " (h.HasOwnProp("score") ? h.score : 0)
+    LogToConsole("DJ scan [" desc "] wanted=" (IsObject(want) ? "yes" : "no") " other=" (IsObject(other) ? "yes" : "no"), true, false)
+    return {want: want, other: other}
+}
+
 SetDJTrack(track) {
     global Towers, unfocusX, unfocusY, LastOpenedTowerID, UseTimeScale, TimeScaleMode, canUseAbility, needtocheckTowerUI, RunningStrategy
     djKey := _ResolveDJKey()
@@ -9211,6 +9257,8 @@ SetDJTrack(track) {
         attempts := 0
         pleaseWaitRetries := 0
         iconMisses := 0
+        menuClicks := 0
+        skipUiCheck := false
         Loop {
             if (!RunningStrategy)
                 return
@@ -9218,7 +9266,9 @@ SetDJTrack(track) {
 
             needtocheckTowerUI := true
 
-            if (needtocheckTowerUI) {
+            if (skipUiCheck) {
+                skipUiCheck := false
+            } else if (needtocheckTowerUI) {
                 openedSuccessfully := waitForTowerUI(&resv2, &resv1)
 
                 if (!openedSuccessfully) {
@@ -9236,8 +9286,25 @@ SetDJTrack(track) {
                 attempts := 0
             }
 
-            DJTrack := _FindDJTrackIcon(trackName)
-            if (DJTrack.score > 0.6) {
+            scan := _DJScan(trackName)
+            DJTrack := scan.want
+            if (!IsObject(DJTrack) && IsObject(scan.other) && menuClicks < 3) {
+                ; The wanted track is not shown yet: open the track list by clicking the current track.
+                menuClicks++
+                cur := scan.other
+                LogToConsole("DJ: opening the track list to pick " trackName "...", true, false)
+                MouseMove(cur.x, cur.y, 2)
+                Sleep(70)
+                MouseMove(cur.x + 1, cur.y, 2)
+                Sleep(40)
+                Click("Down")
+                Sleep(60)
+                Click("Up")
+                Sleep(450)
+                skipUiCheck := true
+                continue
+            }
+            if (IsObject(DJTrack)) {
                 MouseGetPos(&cx, &cy)
                 MouseMove(DJTrack.x, DJTrack.y, 2)
                 Sleep(70)
@@ -9272,7 +9339,7 @@ SetDJTrack(track) {
             } else {
                 iconMisses++
                 if (iconMisses < 4) {
-                    LogToConsole("DJ track icon not found (" trackName ", best " DJTrack.score "). Retrying...", true, false)
+                    LogToConsole("DJ track icon not found (" trackName "). Retrying...", true, false)
                     if (!_SleepWhileRunning(350, true))
                         return
                     continue
