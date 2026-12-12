@@ -77,7 +77,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.30.0"
+ver := "1.3.31.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3538,6 +3538,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "FASTER LOBBY SIGN DETECTION", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • The camera always turned a full 180 degrees first and only then looked for the lobby sign, with long waits between checks.",
+      fix:   "> Fix Details:`n  • The sign is now detected before turning. If it is already in view, Override Booth skips the turn completely and the board modes turn straight away from it. The waits after turning and between checks are also shorter." },
     { type: "item", cat: "FIX", title: "F2 NOT STOPPING THE MACRO", col: "cEF4444",
       cause: "> Cause of Bug:`n  • After the macro restarted itself between matches, the resumed run blocked the startup, so the Start and Stop hotkeys were never registered and F2 did nothing. The restart watchdog could also still be working when F2 was pressed.",
       fix:   "> Fix Details:`n  • A resumed run now starts only after startup finishes, so F1 and F2 always work. The watchdog also watches the Stop key and stops the run itself if the macro did not.`n  • The watchdog no longer leaves the game on a momentary glitch: Roblox must be gone for 8 seconds and a disconnect popup must be seen twice in a row." },
@@ -7392,27 +7395,47 @@ _TurnCamera(direction, ms) {
     }
 }
 
-; Turns the camera 180 degrees toward firstDir, then looks for the lobby sign (GameTDS.png).
-; Board mode (wantSign=false): the sign must be out of view; if it is in view the camera turns 180 degrees back the other way.
-; Override booth mode (wantSign=true): the sign must be in view; if it is missing the camera turns the other way.
+; Looks for the lobby sign (GameTDS.png) on screen.
+_LobbySignInView(tries := 2, gapMs := 60) {
+    global RunningStrategy
+    getRobloxPos(,, &w, &h)
+    Loop tries {
+        if (!RunningStrategy)
+            return false
+        res := AdvancedImageSearch("Resources\GameTDS.png", 0, 0, w, h, 0.5, 1.5)
+        if (res.status == "success" && res.score >= 0.65)
+            return true
+        if (A_Index < tries && !_WaitCancellable(gapMs, () => !RunningStrategy))
+            return false
+    }
+    return false
+}
+
+; Board mode (wantSign=false): the sign must be out of view. Override booth mode (wantSign=true): the sign must be in view.
+; The sign is checked BEFORE turning: in view now means it is behind us after a 180 turn (board mode) or we already face it
+; (booth mode, no turn). Otherwise the camera turns 180 degrees toward firstDir and the sign is checked again; a wrong result turns back.
 _CalibrateCameraTurn(firstDir, otherDir, wantSign := false) {
     global RunningStrategy
-    _TurnCamera(firstDir, 1500)
-    if (!_WaitCancellable(300, () => !RunningStrategy))
-        return
-    getRobloxPos(,, &w, &h)
-    found := false
-    Loop 3 {
+    if (_LobbySignInView(2, 60)) {
         if (!RunningStrategy)
             return
-        res := AdvancedImageSearch("Resources\GameTDS.png", 0, 0, w, h, 0.5, 1.5)
-        if (res.status == "success" && res.score >= 0.65) {
-            found := true
-            break
-        }
-        if (!_WaitCancellable(150, () => !RunningStrategy))
+        if (wantSign) {
+            LogToConsole("Lobby sign already in view. Skipping the camera turn.", true, false)
             return
+        }
+        LogToConsole("Lobby sign in view. Turning " firstDir " away from it...", true, false)
+        _TurnCamera(firstDir, 1500)
+        _WaitCancellable(150, () => !RunningStrategy)
+        return
     }
+    if (!RunningStrategy)
+        return
+    _TurnCamera(firstDir, 1500)
+    if (!_WaitCancellable(150, () => !RunningStrategy))
+        return
+    found := _LobbySignInView(3, 80)
+    if (!RunningStrategy)
+        return
     if (found != wantSign) {
         LogToConsole("Lobby sign " (found ? "in view" : "not in view") " after turning " firstDir ". Turning " otherDir " instead...", true, false)
         _TurnCamera(otherDir, 1500)
