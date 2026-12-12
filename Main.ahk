@@ -77,7 +77,7 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.31.0"
+ver := "1.3.32.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3538,6 +3538,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "DJ TRACK CHANGE FAILING", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • The macro searched for the track icon only once in a narrow area and clicked it instantly, so a slow menu or a missed hover made it give up or click without effect.",
+      fix:   "> Fix Details:`n  • It now retries the icon search up to 4 times, falls back to the whole window, and hovers before clicking. The log shows the match score when the icon is not found." },
     { type: "item", cat: "FIX", title: "FASTER LOBBY SIGN DETECTION", col: "cEF4444",
       cause: "> Cause of Bug:`n  • The camera always turned a full 180 degrees first and only then looked for the lobby sign, with long waits between checks.",
       fix:   "> Fix Details:`n  • The sign is now detected before turning. If it is already in view, Override Booth skips the turn completely and the board modes turn straight away from it. The waits after turning and between checks are also shorter." },
@@ -9166,6 +9169,19 @@ UseAbilities(*) {
     }
 }
 
+; Searches the left panel first, then the whole window, and returns the better match.
+_FindDJTrackIcon(trackName) {
+    getRobloxPos(,, &w, &h)
+    img := "Resources\" trackName ".png"
+    best := AdvancedImageSearch(img, 0, 0, Round(w * 0.55), h, 0.5, 1.5, 0.05)
+    if (best.status = "success" && best.score > 0.6)
+        return best
+    full := AdvancedImageSearch(img, 0, 0, w, h, 0.5, 1.5, 0.05)
+    if (full.status = "success" && full.score > best.score)
+        return full
+    return best
+}
+
 SetDJTrack(track) {
     global Towers, unfocusX, unfocusY, LastOpenedTowerID, UseTimeScale, TimeScaleMode, canUseAbility, needtocheckTowerUI, RunningStrategy
     djKey := _ResolveDJKey()
@@ -9191,6 +9207,7 @@ SetDJTrack(track) {
 
         attempts := 0
         pleaseWaitRetries := 0
+        iconMisses := 0
         Loop {
             if (!RunningStrategy)
                 return
@@ -9216,13 +9233,16 @@ SetDJTrack(track) {
                 attempts := 0
             }
 
-            baseScale := h / 1009.0
-            DJTrack := AdvancedImageSearch("Resources\" trackName ".png", 0, 0, Round(w * 0.45), h, Max(0.45, Round(baseScale - 0.15, 2)), Min(3.0, Round(baseScale + 0.15, 2)), 0.05)
-            if (DJTrack.score <= 0.6)
-                DJTrack := AdvancedImageSearch("Resources\" trackName ".png", 0, 0, Round(w * 0.55), h, 0.5, 1.5, 0.05)
+            DJTrack := _FindDJTrackIcon(trackName)
             if (DJTrack.score > 0.6) {
                 MouseGetPos(&cx, &cy)
-                MouseClick(,DJTrack.x, DJTrack.y)
+                MouseMove(DJTrack.x, DJTrack.y, 2)
+                Sleep(70)
+                MouseMove(DJTrack.x + 1, DJTrack.y, 2)
+                Sleep(40)
+                Click("Down")
+                Sleep(60)
+                Click("Up")
 
                 Sleep 400
                 getRobloxPos(,,&w,&h)
@@ -9247,6 +9267,13 @@ SetDJTrack(track) {
                 Sleep 10
                 MouseMove(cx, cy)
             } else {
+                iconMisses++
+                if (iconMisses < 4) {
+                    LogToConsole("DJ track icon not found (" trackName ", best " DJTrack.score "). Retrying...", true, false)
+                    if (!_SleepWhileRunning(350, true))
+                        return
+                    continue
+                }
                 LogToConsole("DJ track icon not found: " trackName)
             }
             break
