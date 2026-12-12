@@ -77,7 +77,8 @@ if (A_PtrSize == 4) {
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
-ver := "1.3.32.0"
+#Include lib\Lock.ahk
+ver := "1.3.33.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -103,6 +104,8 @@ global WebhookEnabled := false
 
 if !DirExist(AppDataOpt)
     DirCreate(AppDataOpt)
+
+MacroLock.Startup()
 
 global VipLink := IniRead(SettingsFile, "Options", "VipLink", "") 
 global UseVipServer := IniRead(SettingsFile, "Options", "UseVipServer", "0")
@@ -3459,6 +3462,9 @@ ChildGui.BackColor := "0E0E11"
 
 global ChangelogItems := [
     { type: "cat", title: "  ■  NEW FEATURES", col: "c3A86FF" },
+    { type: "item", cat: "FEATURE", title: "REMOTE ACCESS LOCK", col: "c3A86FF",
+      cause: "> Reason for Change:`n  • The owner needs a way to switch the macro off on a specific computer.",
+      fix:   "> Feature Details:`n  • On start, and every few minutes while running, the macro checks whether your computer has been locked. A locked computer shows a message and the macro closes. Your computer name is shared with the owner so it can be listed. If the check cannot reach the internet, the last known state is kept." },
     { type: "item", cat: "FEATURE", title: "RECORDING: NUMBER KEYS + RELIABLE HOTKEYS", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Recording hotkeys such as Ctrl+T did nothing unless Roblox was the exact active window, and choices in the recording dialogs could only be clicked.",
       fix:   "> Feature Details:`n  • Like the original macro, recording hotkeys now work whenever a recording is active (except inside the macro's own dialogs), and Align Camera shows a short 'Aligning camera...' tooltip. In every choice dialog, such as the tower slot picker, you can press 1-9 (normal or numpad) or click the option." },

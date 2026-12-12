@@ -4,3 +4,6 @@
 *.bak
 Thumbs.db
 desktop.ini
+
+# Private admin tools (never committed)
+/Admin/
