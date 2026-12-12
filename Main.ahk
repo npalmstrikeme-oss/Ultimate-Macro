@@ -78,7 +78,7 @@ if (A_PtrSize == 4) {
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.33.0"
+ver := "1.3.34.0"
 
 A_MaxHotkeysPerInterval := 9999
 
