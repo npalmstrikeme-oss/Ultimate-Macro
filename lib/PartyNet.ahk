@@ -44,7 +44,30 @@ class PartyNet {
     static BootTime := 0
     static ReconnectDelay := 1000
     static PollTimer := 0
+    static Config := ""
     static Ranks := Map("hello", 1, "lobby", 2, "invited", 3, "joined", 4, "end", 5)
+
+    ; True when the running connection already uses this room, name and role.
+    static Matches(code, name, role) {
+        return this.Active && this.Config = this.NormalizeCode(code) "|" RegExReplace(name, "[^\w]") "|" (role = "Member" ? "Member" : "Host")
+    }
+
+    ; Forgets everything learned in an earlier run, so a stale "end" of a previous match is never counted.
+    static ResetRun() {
+        this.Round := 0, this.Phase := "", this.PhaseCycle := 0
+        for id, peer in this.Peers {
+            peer.phase := ""
+            peer.cycle := 0
+        }
+    }
+
+    ; The other players seen in the room, sorted with the host first.
+    static Roster() {
+        list := []
+        for id, peer in this.Peers
+            list.Push(peer)
+        return list
+    }
 
     static NormalizeCode(code) => StrUpper(RegExReplace(code, "[^A-Za-z0-9]"))
 
@@ -91,6 +114,7 @@ class PartyNet {
         this.PidFile := dir "\party_" this.Id ".pid"
         this.Name := RegExReplace(name, "[^\w]")
         this.Role := (role = "Member") ? "Member" : "Host"
+        this.Config := code "|" this.Name "|" this.Role
         this.Seq := 0, this.Round := 0, this.Phase := "", this.PhaseCycle := 0
         this.Peers := Map(), this.LeftNames := Map()
         this.LastId := "", this.BootTime := 0, this.Connected := false
@@ -152,7 +176,8 @@ class PartyNet {
     ; A lost or early announcement would otherwise leave the other side waiting forever.
     ; The free relay caps messages per day, so repeat quickly only for a while after a state change.
     static Heartbeat() {
-        if (this.Phase = "")
+        ; Idle in the room ("hello"): newcomers ask for our state themselves, so nothing is repeated (saves the relay's daily limit).
+        if (this.Phase = "" || this.Phase = "hello")
             return
         gap := (A_TickCount - this.PhaseAt < 120000) ? 8000 : 90000
         if (A_TickCount - this.LastSend < gap)

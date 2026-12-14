@@ -20,14 +20,95 @@ PartyValidate() {
         return ""
     if (PartyMyName() = "")
         return "Party mode needs your Roblox username so the other players can recognize you.`n`nOpen the Party tab and type it into Your Username."
-    count := PartyMemberList().Length
-    if (count < 1)
-        return "Party mode is enabled, but no party members are listed.`n`nOpen the Party tab and enter the other players' usernames, separated by commas."
-    if (count > 3)
-        return "A party supports at most four players: the host and three members.`n`nRemove some names from Party Members."
     if (StrLen(PartyNet.NormalizeCode(PartyRoomCode)) < 8)
         return "Party mode needs a Room Code so the macros can talk to each other.`n`nOpen the Party tab and press New on the host, then enter the same code on every member."
+    if (PartyMemberList().Length < 1)
+        PartyAutoFillMembers()
+    count := PartyMemberList().Length
+    if (count < 1)
+        return "Party mode is enabled, but no party members are listed or connected.`n`nOpen the Party tab: every member must run the macro with Party Mode on and the same Room Code (they appear in the status line), or type their usernames, separated by commas."
+    if (count > 3)
+        return "A party supports at most four players: the host and three members.`n`nRemove some names from Party Members."
     return ""
+}
+
+; Keeps the connection to the room open while Party Mode is on, so the Party tab shows who is there and the members can be filled in from the room.
+; Idle presence costs one message when connecting and one per newcomer.
+PartyPresenceSync(*) {
+    global MultiplayerEnabled, PlayerRole, PartyRoomCode, RunningStrategy
+    SetTimer(PartyPresenceSync, 0)
+    if (RunningStrategy)
+        return
+    code := PartyNet.NormalizeCode(PartyRoomCode)
+    name := PartyMyName()
+    if (!MultiplayerEnabled || StrLen(code) < 8 || name = "") {
+        if (PartyNet.Active) {
+            PartyNet.Leave("left")
+            PartyNet.Stop()
+        }
+        return
+    }
+    if (PartyNet.Matches(code, name, PlayerRole))
+        return
+    if (PartyNet.Active) {
+        PartyNet.Leave("left")
+        PartyNet.Stop()
+    }
+    PartyNet.OnAbort := PartyOnRemoteAbort
+    if (PartyNet.Start(code, name, PlayerRole))
+        PartyAnnounce("hello")
+}
+
+PartyPresenceSoon(ms := 800) {
+    SetTimer(PartyPresenceSync, -ms)
+}
+
+; Fills Party Members from the players seen in the room (plus yourself when you are a member). Returns how many names were set.
+PartyAutoFillMembers() {
+    global PartyMembers, SettingsFile, PlayerRole, PartyMembersEdit
+    PartyPresenceSync()
+    if (PartyNet.Active) {
+        deadline := A_TickCount + 3000
+        while (!PartyNet.Connected && A_TickCount < deadline) {
+            PartyNet.Poll()
+            Sleep(50)
+        }
+        PartyNet.Poll()
+        deadline := A_TickCount + 1500
+        while (PartyNet.Roster().Length = 0 && A_TickCount < deadline) {
+            PartyNet.Poll()
+            Sleep(50)
+        }
+    }
+    names := []
+    seen := Map()
+    for peer in PartyNet.Roster() {
+        name := PartyCleanName(peer.name)
+        if (peer.role = "Member" && name != "" && !seen.Has(StrLower(name))) {
+            seen[StrLower(name)] := true
+            names.Push(name)
+        }
+    }
+    me := PartyCleanName(PartyMyName())
+    if (PlayerRole = "Member" && me != "" && !seen.Has(StrLower(me)))
+        names.Push(me)
+    if (names.Length = 0)
+        return 0
+    PartyMembers := Join(names, ",")
+    try IniWrite(PartyMembers, SettingsFile, "Multiplayer", "PartyMembers")
+    try PartyMembersEdit.Value := PartyMembers
+    LogToConsole("Party members taken from the room: " PartyMembers ".")
+    return names.Length
+}
+
+; One line for the Party tab: who is in the room and how far along they are.
+PartyRosterText() {
+    parts := []
+    for peer in PartyNet.Roster() {
+        state := (peer.phase = "") ? "" : ", " peer.phase
+        parts.Push(peer.name " (" peer.role state ")")
+    }
+    return parts.Length ? Join(parts, "   ") : "nobody else yet"
 }
 
 ; The username typed in the Party tab.
@@ -46,9 +127,19 @@ PartyHostName() {
 
 PartyStartNet() {
     global MultiplayerEnabled, PlayerRole, PartyRoomCode
-    if (!MultiplayerEnabled || PartyNet.Active)
+    if (!MultiplayerEnabled)
         return
     PartyNet.OnAbort := PartyOnRemoteAbort
+    if (PartyNet.Matches(PartyRoomCode, PartyMyName(), PlayerRole)) {
+        ; The connection from the Party tab is reused; only the state of the earlier run is forgotten.
+        PartyNet.ResetRun()
+        PartyNet.Poll()
+        LogToConsole("Party relay ready (room " PartyRoomCode ", " PartyNet.Roster().Length " other player(s) seen).")
+        PartyAnnounce("hello")
+        return
+    }
+    if (PartyNet.Active)
+        PartyNet.Stop()
     if (PartyNet.Start(PartyRoomCode, PartyMyName(), PlayerRole)) {
         LogToConsole("Party relay started (room " PartyRoomCode ").")
         PartyAnnounce("hello")
@@ -408,7 +499,7 @@ checkCondition(*) {
 
 BuildPartyTab() {
     global MainGui, PartyTabCtrls, PartyEnabledCtrl, PartyNameEdit, PartyCodeEdit, PartyNewCodeBtn, PartyCopyCodeBtn
-    global PartyHostEdit, PartyMembersEdit, PartyRoleCtrl, PartyLeaveCtrl, PartyStatusText, PartyStatusHint
+    global PartyHostEdit, PartyMembersEdit, PartyFillBtn, PartyRoleCtrl, PartyLeaveCtrl, PartyStatusText, PartyStatusHint
     global HostName, PartyMembers, MultiplayerEnabled, PlayerRole, LeaveCondition, RobloxUsername, PartyRoomCode
 
     PartyTabCtrls := []
@@ -430,7 +521,7 @@ BuildPartyTab() {
     PartyNameEdit := add(MainGui.Add("Edit", "x142 y117 w520 h22 -E0x200 +Border Background0E0E11 Hidden", RobloxUsername))
     PartyCodeEdit := add(MainGui.Add("Edit", "x142 y143 w410 h22 -E0x200 +Border Background0E0E11 Hidden", PartyRoomCode))
     PartyHostEdit := add(MainGui.Add("Edit", "x142 y169 w520 h22 -E0x200 +Border Background0E0E11 Hidden", HostName))
-    PartyMembersEdit := add(MainGui.Add("Edit", "x142 y195 w520 h22 -E0x200 +Border Background0E0E11 Hidden", PartyMembers))
+    PartyMembersEdit := add(MainGui.Add("Edit", "x142 y195 w410 h22 -E0x200 +Border Background0E0E11 Hidden", PartyMembers))
     for ctrl in [PartyNameEdit, PartyCodeEdit, PartyHostEdit, PartyMembersEdit]
         SetEditPadding(ctrl, 8)
     tip(PartyNameEdit, "The Roblox account you play with")
@@ -441,7 +532,9 @@ BuildPartyTab() {
     MainGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
     PartyNewCodeBtn := button(558, 143, 50, "New")
     PartyCopyCodeBtn := button(612, 143, 50, "Copy")
-    for btn in [PartyNewCodeBtn, PartyCopyCodeBtn]
+    PartyFillBtn := button(558, 195, 104, "From Room")
+    tip(PartyFillBtn, "Fill the members from the players connected to this room")
+    for btn in [PartyNewCodeBtn, PartyCopyCodeBtn, PartyFillBtn]
         RegisterHover(btn, "1E1E24", "FFFFFF", "2563EB", "FFFFFF", "Norm", "Norm")
 
     add(DarkCard(MainGui, 26, 228, 648, 56, "16161A", "27272A", true))
@@ -471,6 +564,8 @@ BuildPartyTab() {
     }
     PartyNewCodeBtn.OnEvent("Click", PartyNewCodeClick)
     PartyCopyCodeBtn.OnEvent("Click", PartyCopyCodeClick)
+    PartyFillBtn.OnEvent("Click", PartyFillClick)
+    PartyPresenceSoon(1500)
 
     PartyRefreshStatus()
     SetTimer(PartyRefreshStatus, 1000)
@@ -482,6 +577,14 @@ PartyNewCodeClick(*) {
     PartySaveSettings()
 }
 
+PartyFillClick(*) {
+    global PartyMembers, PartyRoomCode
+    PartySaveSettings()
+    PartyPresenceSync()
+    if (PartyAutoFillMembers() = 0)
+        ModernMsgBox("Party Members", "Nobody else is in the room yet.`n`nOn the other accounts, enter the same Room Code and turn on Party Mode (the macro does not need to be started), then try again.", "OK", "WARNING")
+}
+
 PartyCopyCodeClick(*) {
     global PartyCodeEdit
     if (Trim(PartyCodeEdit.Value) = "")
@@ -491,7 +594,7 @@ PartyCopyCodeClick(*) {
 }
 
 PartyRefreshStatus() {
-    global PartyStatusText, PartyStatusHint, MultiplayerEnabled, PlayerRole
+    global PartyStatusText, PartyStatusHint, MultiplayerEnabled, PlayerRole, PartyRoomCode
     static lastText := "", lastHint := ""
     if (!IsSet(PartyStatusText) || !PartyStatusText)
         return
@@ -500,14 +603,13 @@ PartyRefreshStatus() {
         text := "Party mode is off"
         hint := "Turn it on to play with other accounts, each running its own macro."
     } else if (!PartyNet.Active) {
-        text := "Ready. The party connects when you press Start."
+        text := (StrLen(PartyNet.NormalizeCode(PartyRoomCode)) < 8) ? "Enter or create a Room Code to connect" : (PartyMyName() = "" ? "Type your username to connect" : "Connecting...")
         hint := PlayerRole = "Host"
-            ? "Give the Room Code to your members, and list their usernames under Party Members."
+            ? "Give the Room Code to your members. Their names can be filled in with From Room."
             : "Enter the host's Room Code. The host's username is picked up automatically."
     } else {
-        members := PartyNet.Peers.Count
-        text := (PartyNet.Connected ? "Connected" : "Connecting to the relay...") "  |  " PartyNet.Name " (" PlayerRole ")  |  " members " other player(s) in the room"
-        hint := PartyNet.LastError != "" ? "Relay warning: " PartyNet.LastError : "Messages are signed with your Room Code and relayed over HTTPS."
+        text := (PartyNet.Connected ? "Connected" : "Connecting to the relay...") "  |  " PartyNet.Name " (" PlayerRole ")  |  " PartyNet.Peers.Count " other player(s) in the room"
+        hint := PartyNet.LastError != "" ? "Relay warning: " PartyNet.LastError : "In the room: " PartyRosterText()
     }
     if (text != lastText) {
         PartyStatusText.Value := text
@@ -547,5 +649,6 @@ PartySaveSettings(*) {
         IniWrite(PlayerRole, SettingsFile, "Multiplayer", "PlayerRole")
         IniWrite(LeaveCondition, SettingsFile, "Multiplayer", "LeaveCondition")
     }
+    PartyPresenceSoon()
 }
 

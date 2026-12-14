@@ -94,10 +94,10 @@ _RecDialogReadEdit(dlg, result, edit) {
     return (*) => (result.Result := "OK", result.Value := edit.Value, dlg.Destroy())
 }
 
-RecDialog(title, prompt, kind := "input", default := "", choices := "") {
+RecDialog(title, prompt, kind := "input", default := "", choices := "", wide := false) {
     global MainGui, g_ModalDepth
     result := {Result: "Cancel", Value: ""}
-    w := 360
+    w := wide ? 560 : 360
 
     mainHwnd := 0
     mainVisible := false
@@ -226,7 +226,7 @@ IsRecordingActive(*) {
 
 RegisterRecordingHotkeys() {
     global RecRegisteredKeys, PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey
-    global SellTowerKey, AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey, RepoKey, RaiseDeadKey
+    global SellTowerKey, AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey, RepoKey, RaiseDeadKey, RecordAbilityKey
 
     HotIf(IsRecordingActive)
     for key in RecRegisteredKeys
@@ -245,6 +245,7 @@ RegisterRecordingHotkeys() {
         [ChangeTargetsKey, ChangeTargetsHK],
         ["~^" RepoKey, BrawlerRepositionHK],
         ["~^" RaiseDeadKey, ActivateRaiseTheDeadHK],
+        [RecordAbilityKey, RecordAbilityHK],
         ["^sc02C", RecordUndoHK],
         ["~RButton", RecordRightClickHK],
         ["~LButton", DetectTowerForUpgrading],
@@ -1106,7 +1107,8 @@ RecordHotkeyDefs() {
         ["ChangeDJTrackKey", "DJ Track", "^d", "RecordingHotkeys", "ChangeDJTrackKey"],
         ["DeleteTowerRecordingKey", "Delete Tower", "^b", "RecordingHotkeys", "DeleteTowerRecordingKey"],
         ["RecordInputsKey", "Record Inputs", "^+e", "RecordingHotkeys", "RecordInputsKey"],
-        ["HoloKey", "Clone Tower", "^!h", "RecordingHotkeys", "HoloKey"]
+        ["HoloKey", "Clone Tower", "^!h", "RecordingHotkeys", "HoloKey"],
+        ["RecordAbilityKey", "Use Ability", "^a", "RecordingHotkeys", "RecordAbilityKey"]
     ]
     return defs
 }
@@ -1114,7 +1116,7 @@ RecordHotkeyDefs() {
 ShowRecordingHotkeysDialog(*) {
     global MainGui, SettingsFile, g_ModalDepth, Recording
     global StartKey, StopKey, PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey, SellTowerKey
-    global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey
+    global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey, RecordAbilityKey
     if (g_ModalDepth > 0)
         return
 
@@ -1211,7 +1213,7 @@ _RecHotkeyConflict(boxes, defs, ctrl, newKey) {
 
 _RecHotkeyFill(boxes, defs, useDefaults) {
     global StartKey, StopKey, PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey, SellTowerKey
-    global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey
+    global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey, RecordAbilityKey
     for d in defs
         boxes[d[1]].Value := useDefaults ? d[3] : %d[1]%
 }
@@ -1219,7 +1221,7 @@ _RecHotkeyFill(boxes, defs, useDefaults) {
 _RecHotkeysCommit(boxes, defs) {
     global SettingsFile
     global StartKey, StopKey, PlaceTowerKey, UpgradeTowerKey, ChangeDJTrackKey, DeleteTowerRecordingKey, SellTowerKey
-    global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey
+    global AlignCameraKey, RecordInputsKey, HoloKey, ChangeTargetsKey, RecordAbilityKey
     seen := Map()
     values := Map()
     for d in defs {

@@ -74,11 +74,13 @@ if (A_PtrSize == 4) {
 #Include lib\JSON.ahk
 #Include lib\Keys.ahk
 #Include lib\Record.ahk
+#Include lib\Ability.ahk
+#Include lib\Guards.ahk
 #Include lib\PartyNet.ahk
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.38.0"
+ver := "1.3.39.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -258,6 +260,8 @@ global DeleteTowerRecordingKey := IniRead(SettingsFile, "RecordingHotkeys", "Del
 global RecordInputsKey := IniRead(SettingsFile, "RecordingHotkeys", "RecordInputsKey", "^+e")
 global HoloKey := IniRead(SettingsFile, "RecordingHotkeys", "HoloKey", "^!h")
 global ChangeTargetsKey := IniRead(SettingsFile, "RecordingHotkeys", "ChangeTargetsKey", "^vkC0")
+global RecordAbilityKey := IniRead(SettingsFile, "RecordingHotkeys", "RecordAbilityKey", "^a")
+global ReenforcementsLevel := _ClampIniInt(SettingsFile, "Options", "ReenforcementsLevel", 0, 0, 10)
 
 global HostName := IniRead(SettingsFile, "Multiplayer", "HostName", "")
 global RobloxUsername := IniRead(SettingsFile, "Multiplayer", "RobloxUsername", "")
@@ -2808,7 +2812,7 @@ ResetConfigTool(*) {
 
 global DiscordWebhookTab := []
 
-tabNames := ["Main", "Record", "Party", "Discord", "Settings", "Tools", "Tutorial", "What's New"]
+tabNames := ["Main", "Record", "Party", "Discord", "Settings", "Tools", "Setup", "What's New"]
 global tabKeys := ["Tab1", "TabRecord", "TabParty", "Tab2", "Tab3", "Tab4", "Tab5", "Tab6"]
 global tabWidths := [70, 75, 70, 75, 80, 70, 80, 90]
 global tabXs := [20, 96, 177, 253, 334, 420, 496, 582]
@@ -3264,7 +3268,7 @@ global TutScrollItems := []
 global tutScrollY := 0
 global tutMaxScroll := 0
 global tutViewH := 222
-global tutTotalH := 372
+global tutTotalH := 418
 
 RegTutScrollItem(obj, bx, by) {
     global TutScrollItems
@@ -3407,6 +3411,22 @@ global Tut_BtnResetCfg := RegTutScrollItem(TutScrollGui.Add("Text", "x429 y334 w
 Tut_BtnResetCfg.OnEvent("Click", ResetConfigTool)
 RegisterHover(Tut_BtnResetCfg, "1E1E24", "FFFFFF", "DC2626", "FFFFFF", "Norm", "Norm")
 
+global Tut_Card5 := RegTutScrollItem(DarkCard(TutScrollGui, 0, 372, 634, 40, "16161A", "27272A"), 0, 372)
+TutScrollGui.SetFont("s8.5 w400 cA1A1AA", "Segoe UI")
+global Tut_ReLbl := RegTutScrollItem(TutScrollGui.Add("Text", "x10 y382 w150 h18 Background16161A", "Re-enforcements level"), 10, 382)
+TutScrollGui.SetFont("s8.5 w400 cFFFFFF", "Segoe UI")
+global Tut_ReEdit := RegTutScrollItem(TutScrollGui.Add("Edit", "x164 y380 w40 h21 Center Number Limit2 -E0x200 +Border Background0E0E11", String(ReenforcementsLevel)), 164, 380)
+Tut_ReEdit.OnEvent("Change", SaveReenforcementsLevel)
+TutScrollGui.SetFont("s8 w400 c71717A", "Segoe UI")
+global Tut_ReHint := RegTutScrollItem(TutScrollGui.Add("Text", "x216 y383 w410 h16 Background16161A", "0-10, from your lobby skill tree. Used to warn when a strategy places more towers than allowed."), 216, 383)
+
+SaveReenforcementsLevel(*) {
+    global ReenforcementsLevel, SettingsFile, Tut_ReEdit
+    v := Trim(Tut_ReEdit.Value)
+    ReenforcementsLevel := IsInteger(v) ? Max(0, Min(10, Integer(v))) : 0
+    try IniWrite(ReenforcementsLevel, SettingsFile, "Options", "ReenforcementsLevel")
+}
+
 UpdateTutorialScrollLayout() {
     global tutScrollY, tutMaxScroll, tutViewH, tutTotalH, TutScrollItems, TutScrollGui, CurrentTab
     global Tut_ScrollTrack, Tut_ScrollThumb
@@ -3462,6 +3482,9 @@ ChildGui.BackColor := "0E0E11"
 
 global ChangelogItems := [
     { type: "cat", title: "  ■  NEW FEATURES", col: "c3A86FF" },
+    { type: "item", cat: "FEATURE", title: "ABILITIES (CTRL+A) AND SAFETY CHECKS", col: "c3A86FF",
+      cause: "> Reason for Change:`n  • Tower abilities could not be recorded, input could reach other windows, and strategies could place more towers than the game allows.",
+      fix:   "> Feature Details:`n  • Ctrl+A while recording records a UseAbility step (you pick the ability; the point is kept for aimed abilities). Ability keys are asked once. A focus guard keeps input going to Roblox only. The Setup tab (was Tutorial) has a Re-enforcements level, and the macro warns when a strategy keeps more towers placed than the limit." },
     { type: "item", cat: "FEATURE", title: "RECORDING: NUMBER KEYS + RELIABLE HOTKEYS", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Recording hotkeys such as Ctrl+T did nothing unless Roblox was the exact active window, and choices in the recording dialogs could only be clicked.",
       fix:   "> Feature Details:`n  • Like the original macro, recording hotkeys now work whenever a recording is active (except inside the macro's own dialogs), and Align Camera shows a short 'Aligning camera...' tooltip. In every choice dialog, such as the tower slot picker, you can press 1-9 (normal or numpad) or click the option." },
@@ -3541,6 +3564,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "PARTY MODE COORDINATION", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • Party members had to be typed by hand, nobody could see who was in the room, and stale results from an earlier run could be counted as current.",
+      fix:   "> Fix Details:`n  • The Party tab shows who is in the room and can fill the member list from it. Each run starts clean, and an existing relay connection is reused instead of reconnecting." },
     { type: "item", cat: "FIX", title: "CTRL+T DID NOTHING ON SIMPLICITY", col: "cEF4444",
       cause: "> Cause of Bug:`n  • On Simplicity and Cataclysm, Ctrl+T runs the same camera route as a match, but that route stopped at once because no strategy was running while recording.",
       fix:   "> Fix Details:`n  • The route now also runs while recording, exactly like in a match, and it never reloads the macro in the middle of a recording." },
@@ -3821,7 +3847,7 @@ _RunFirstLaunchWelcome(*) {
 
     ans := ModernMsgBox(
         "Welcome to Ultimate Macro",
-        "Is this your first time using this macro?`n`nYes: Auto-fix Windows & Roblox settings (Fix All) and open the Tutorial tab.`nNo: Save to config and don't show this again.",
+        "Is this your first time using this macro?`n`nYes: Auto-fix Windows & Roblox settings (Fix All) and open the Setup tab.`nNo: Save to config and don't show this again.",
         "YESNO"
     )
 
@@ -5967,6 +5993,17 @@ _ValidateStrategySteps() {
             continue
         }
 
+        if RegExMatch(step, "i)^UseAbility\s*\(") {
+            kind := AbilityParseStep(step, &spec)
+            if (kind = "name")
+                warnings.Push("Line " idx ": UseAbility names an unknown ability: '" SubStr(step, 1, 48) "'.")
+            else if (kind != "ok")
+                warnings.Push("Line " idx ": UseAbility step is malformed: '" SubStr(step, 1, 48) "'.")
+            else if (AbilityKey(spec.entry) = "")
+                warnings.Push("Line " idx ": No key is set for '" spec.entry.label "' (record it again with Ctrl+A or set Ability_" spec.entry.id " under [Hotkeys]).")
+            continue
+        }
+
         if RegExMatch(step, "i)^SpawnTower\s*\(\s*\d+\s*,\s*\d+\s*,\s*(\d+)\s*,\s*([^,)]+?)\s*\)$", &m) {
             slotNum := Integer(m[1])
             tid := Trim(m[2])
@@ -6192,6 +6229,7 @@ PlayStrategy() {
     SetTimer(UseAbilities, 250)
     if (MultiplayerEnabled)
         SetTimer(checkCondition, 15000)
+    CheckTowerLimit()
 
     totalSteps := RecordedSteps.Length
     i := 1
@@ -6203,6 +6241,8 @@ PlayStrategy() {
             i++
             continue
         }
+        if (!FocusGate())
+            return
         try IniWrite(A_TickCount, StateFile, "State", "LastStepTick")
 
         if RegExMatch(step, "i)UpgradeTower\s*\(\s*([^,)]+?)\s*(?:,\s*(false|true)\s*)?(?:,\s*(\d+)\s*)?(?:,\s*(\d+)\s*)?(?:,\s*(\d+)\s*)?\s*\)", &m) {
@@ -6294,6 +6334,14 @@ ExecuteStep(step) {
             AbilitySpam := val
             LogToConsole("AbilitySpam set to " val)
         }
+        return
+    }
+    if RegExMatch(step, "i)^UseAbility\s*\(") {
+        kind := AbilityParseStep(step, &spec)
+        if (kind = "ok")
+            UseAbility(spec)
+        else
+            LogToConsole("UseAbility: step not understood, skipped: " SubStr(step, 1, 60), true)
         return
     }
     if RegExMatch(step, "i)^Timescale\s*=\s*(.+)$", &m) {
