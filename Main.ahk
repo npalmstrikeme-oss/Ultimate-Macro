@@ -78,7 +78,7 @@ if (A_PtrSize == 4) {
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.37.0"
+ver := "1.3.38.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3541,6 +3541,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "CTRL+T DID NOTHING ON SIMPLICITY", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • On Simplicity and Cataclysm, Ctrl+T runs the same camera route as a match, but that route stopped at once because no strategy was running while recording.",
+      fix:   "> Fix Details:`n  • The route now also runs while recording, exactly like in a match, and it never reloads the macro in the middle of a recording." },
     { type: "item", cat: "FIX", title: "STABILITY AND CLICK FIXES", col: "cEF4444",
       cause: "> Cause of Bug:`n  • Several clicks (clone hover, Brawler reposition, veto) were written without brackets and never ran. Party waits could be satisfied by the previous match, the party relay could run out of its daily message limit, and Roblox could be closed after one bad check or never finish closing.",
       fix:   "> Fix Details:`n  • Those clicks now run, party waits only count the current match, the relay sends far fewer messages, and Roblox closing is bounded and recovers after an error popup. Also fixed: tab hover highlight, a stuck Shift key, saved Hardcore map selection, stale Ready position, atomic strategy saving, and a safer reload." },
@@ -4297,6 +4300,8 @@ _StrategyActive() {
     return RunningStrategy || Recording
 }
 
+_StrategyInactive(*) => !_StrategyActive()
+
 _SleepWhileRunning(totalMs, allowChain := false, unfocusUI := true) {
     global RunningStrategy
     if (totalMs <= 0)
@@ -4764,46 +4769,46 @@ SimplicityPath() {
     global RunningStrategy
     attempts := 0
     Loop {
-        if (!RunningStrategy)
+        if (!_StrategyActive())
             return
         AlignCamera(false, false)
-        if (!RunningStrategy)
+        if (!_StrategyActive())
             return
         try {
             SendEvent("{sc01f Down}")
             HyperSleep(2500)
             SendEvent("{sc01f Up}")
-            if (!_WaitCancellable(300, () => !RunningStrategy))
+            if (!_WaitCancellable(300, _StrategyInactive))
                 return
             SendEvent("{sc01f Down}")
             SendEvent("{sc020 Down}")
             HyperSleep(2000)
             SendEvent("{sc01f Up}")
             SendEvent("{sc020 Up}")
-            if (!_WaitCancellable(300, () => !RunningStrategy))
+            if (!_WaitCancellable(300, _StrategyInactive))
                 return
             SendEvent("{sc01e Down}")
             HyperSleep(125)
             SendEvent("{sc01e Up}")
-            if (!_WaitCancellable(300, () => !RunningStrategy))
+            if (!_WaitCancellable(300, _StrategyInactive))
                 return
             SendEvent("{sc01f Down}")
             SendEvent("{sc020 Down}")
             HyperSleep(2000)
             SendEvent("{sc01f Up}")
             SendEvent("{sc020 Up}")
-            if (!_WaitCancellable(300, () => !RunningStrategy))
+            if (!_WaitCancellable(300, _StrategyInactive))
                 return
             Send("{sc011 Down}")
             HyperSleep(1300)
             Send("{sc011 Up}")
         } finally {
-            if (!RunningStrategy) {
+            if (!_StrategyActive()) {
                 for k in ["sc01f", "sc020", "sc01e", "sc011"]
                     try SendEvent("{" k " Up}")
             }
         }
-        if (!RunningStrategy)
+        if (!_StrategyActive())
             return
 
         modifiers_str := (modifiers is Array) ? Join(modifiers) : String(modifiers)
@@ -4813,7 +4818,7 @@ SimplicityPath() {
             getRobloxPos(,,&w,&h)
             FoundMap := false
             Loop 5 {
-                if (!RunningStrategy)
+                if (!_StrategyActive())
                     return
                 res := AdvancedImageSearch("Resources\Maps\Simplicity.png", 0, 0, w, h, 0.5, 2)
                 
@@ -4823,16 +4828,16 @@ SimplicityPath() {
                     break
                 }
                 
-                if (!_WaitCancellable(300, () => !RunningStrategy))
+                if (!_WaitCancellable(300, _StrategyInactive))
                     return
             }
 
             if (!FoundMap) {
-                if (attempts > 3)
+                if (attempts > 3 && !Recording)
                     SafeReload()
                 LogToConsole("Can't detect the correct position! Resetting..", true)
                 resetCharacter()
-                if (!_WaitCancellable(7500, () => !RunningStrategy))
+                if (!_WaitCancellable(7500, _StrategyInactive))
                     return
                 attempts++
                 continue

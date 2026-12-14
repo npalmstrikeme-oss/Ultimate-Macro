@@ -765,6 +765,7 @@ AlignCameraHK(*) {
     global gamemap, SpecialMaps
     try {
         if (InArray(SpecialMaps, gamemap)) {
+            LogToConsole("Aligning camera with the " gamemap " route (same as in a match)")
             functionName := gamemap "Path"
             %functionName%()
         } else {
