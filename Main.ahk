@@ -80,7 +80,7 @@ if (A_PtrSize == 4) {
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.39.0"
+ver := "1.3.40.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3564,6 +3564,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "CLONE FAILED: NOT ENOUGH CASH", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • When a clone was tried without enough cash, the macro treated it like a normal failure, waited 5 game seconds per try and gave up after a few tries.",
+      fix:   "> Fix Details:`n  • It now waits for the money (checking every 1.5 s while auto chain and abilities keep running) and places the clone as soon as it can afford it. The wait stops after 3 minutes so the rest of the strategy is never blocked for good." },
     { type: "item", cat: "FIX", title: "PARTY MODE COORDINATION", col: "cEF4444",
       cause: "> Cause of Bug:`n  • Party members had to be typed by hand, nobody could see who was in the room, and stale results from an earlier run could be counted as current.",
       fix:   "> Fix Details:`n  • The Party tab shows who is in the room and can fill the member list from it. Each run starts clean, and an existing relay connection is reused instead of reconnecting." },
@@ -5114,6 +5117,7 @@ CloneTower(towerId, x, y, wait := 0) {
 
         cloneAttempts := 0
         placeErrRetries := 0
+        cashWaitStart := 0
         loop {
             cloneAttempts++
             if (!_StrategyActive() || cloneAttempts > 15) {
@@ -5228,6 +5232,23 @@ CloneTower(towerId, x, y, wait := 0) {
                     }
                     LogToConsole("Failed to clone " towerId " (" errReason ").")
                     return false
+                }
+                if (errReason = "insufficient cash") {
+                    ; Not an error: wait for the money (auto chain and abilities keep running), then place it. The wait is bounded so the strategy can never stall forever.
+                    if (cashWaitStart = 0) {
+                        cashWaitStart := A_TickCount
+                        LogToConsole("Not enough cash to clone " towerId " yet; waiting for the money, then placing it.")
+                    }
+                    if (A_TickCount - cashWaitStart > 180000) {
+                        LogToConsole("Gave up cloning " towerId ": still not enough cash after 3 minutes.")
+                        return false
+                    }
+                    cloneAttempts--
+                    canUseAbility := true
+                    if (!_SleepWhileRunning(1500, true, false))
+                        return false
+                    canUseAbility := false
+                    continue
                 }
                 retryDelayMs := _CloneRetryDelayMs()
                 LogToConsole("Failed to clone " towerId "! (" errReason ") Retrying in " Round(retryDelayMs / 1000, 2) "s (5 game seconds)...")
