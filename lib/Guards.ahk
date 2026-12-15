@@ -40,6 +40,12 @@ FocusGate() {
             lastWarn := A_TickCount
             LogToConsole("Focus guard: waiting for the Roblox window to take focus; nothing is sent until it does.", true)
         }
+        if (A_TickCount - start > 120000) {
+            LogToConsole("Focus guard: Roblox could not be focused for 2 minutes, restarting...", true)
+            try IniWrite(1, StateFile, "State", "ForceRobloxRestart")
+            SafeReload()
+            return false
+        }
         try IniWrite(A_TickCount, StateFile, "State", "LastStepTick")
         Sleep(250)
     }
@@ -91,4 +97,19 @@ CheckTowerLimit() {
     limit := TowerLimitValue()
     if (peak > limit)
         LogToConsole("Tower limit: this strategy keeps up to " peak " towers placed at once, but the limit is about " limit " (set your Re-enforcements level in the Setup tab). Extra placements will fail.", true)
+}
+
+; Restarts Roblox and the macro when the lobby/join phase makes no progress (no log line) for too long.
+StallGuard() {
+    global RunningStrategy, g_InPlay, g_LastActivityTick, RestartLock, Recording, g_ModalDepth, MultiplayerEnabled, StateFile
+    if (!RunningStrategy || g_InPlay || RestartLock || Recording || g_ModalDepth > 0)
+        return
+    limit := MultiplayerEnabled ? 900000 : 480000
+    if (A_TickCount - g_LastActivityTick < limit)
+        return
+    g_LastActivityTick := A_TickCount
+    LogToConsole("No progress for " Round(limit / 60000) " minutes, restarting Roblox and the macro...", true)
+    try IniWrite(1, StateFile, "State", "ForceRobloxRestart")
+    try IniWrite("The macro was stuck, rejoining...", StateFile, "State", "RejoinReason")
+    SafeReload()
 }

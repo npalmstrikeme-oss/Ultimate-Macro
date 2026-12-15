@@ -23,7 +23,7 @@ global watchdogPID := "", g_ResetPopupsNotNow := false
 global IsRestarting := false, SafeExitFlag := false, RestartLock := false
 global g_StartingStrategy := false, g_AbortStart := false, g_ModalDepth := 0
 global g_StartInGame := false
-
+global g_InPlay := false, g_LastActivityTick := A_TickCount
 currPID := DllCall("GetCurrentProcessId")
 prevDetect := A_DetectHiddenWindows, prevTitleMode := A_TitleMatchMode
 DetectHiddenWindows(true), SetTitleMatchMode(2)
@@ -80,7 +80,7 @@ if (A_PtrSize == 4) {
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.41.0"
+ver := "1.3.42.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3564,6 +3564,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "MACRO STUCK WITHOUT PROGRESS", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • If the join/lobby phase stopped making progress, or the match-end screen was never recognized, nothing restarted the macro. The focus guard could also wait forever for Roblox to take focus while keeping the stall timer fresh.",
+      fix:   "> Fix Details:`n  • A stall guard now restarts Roblox and the macro when the lobby/join phase logs no progress for 8 minutes (15 in party mode). A match that is still running 45 minutes after the last step is rejoined, and the focus guard gives up after 2 minutes and restarts." },
     { type: "item", cat: "FIX", title: "MANY ROBLOX WINDOWS / FULLSCREEN / PLAYTIME REWARDS STUCK", col: "cEF4444",
       cause: "> Cause of Bug:`n  • Roblox was launched again while the first launch was still starting, which opened many Roblox processes and `"another RobloxPlayerInstaller is running`" errors. F11 was pressed whenever the window had no title bar, even while it was still loading, which could turn fullscreen on. Playtime rewards were checked on every join and had no time limit, so a reward window that would not close kept the lobby blocked.",
       fix:   "> Fix Details:`n  • Roblox is only launched when no Roblox process is running; otherwise the macro waits for it (up to 3 minutes), closes leftover installer error windows and relaunches at most twice. Closing Roblox also ends installer leftovers. F11 is only pressed when the window really covers the monitor (checked twice) and never repeated. Reconnects wait between attempts and restart the macro after 8 failures. Playtime rewards respect the check timer, stop after 60 seconds, retry closing the window and fall back to a 2 hour retry." },
@@ -3822,6 +3825,7 @@ if (Strategy1Path != "" && FileExist(Strategy1Path)) {
 }
 
 SetTimer(Hoverwatchdog, 35)
+SetTimer(StallGuard, 15000)
 if (!g_AutoResume) {
     SetTimer(() => Updater.ShowResult(), -1500)
     SetTimer(() => Updater.AutoCheck(), -8000)
@@ -6109,10 +6113,13 @@ RunStrategy(stratFile := "", skipRestart := false) {
     global unfocusX, unfocusY, UseTimeScale, TimeScaleMultiplier, TimeScaleMode, TimescaleDepleted
     global SettingsFile, requiredTowers, modifiers, LastOpenedTowerID
     global AutorunStartTime, StateFile, readyX, readyY
-    global WebhookEnabled, gamemap, AutoEquip, IsRestarting
+    global WebhookEnabled, gamemap, AutoEquip, IsRestarting, g_InPlay, g_LastActivityTick
 
     if (RunningStrategy != true)
         return
+
+    g_InPlay := false
+    g_LastActivityTick := A_TickCount
 
     If (!skiprestart)
     	isDisconnected()
@@ -6241,8 +6248,9 @@ _DetectReadyInGame(timeoutMs := 3000) {
 
 PlayStrategy() {
     global canUseAbility, StateFile, LastOpenedTowerID, RunningStrategy, Towers, RecordedSteps, unfocusX, unfocusY
-    global g_BlockChainKey, g_LastChainTime, g_LastDropTime, g_LastCaravanTime, IsRestarting, MultiplayerEnabled
+    global g_BlockChainKey, g_LastChainTime, g_LastDropTime, g_LastCaravanTime, IsRestarting, MultiplayerEnabled, g_InPlay
 
+    g_InPlay := true
     IsRestarting := false
     g_BlockChainKey := false
     g_LastChainTime := 0
@@ -6328,9 +6336,17 @@ PlayStrategy() {
     try IniWrite(0, StateFile, "State", "LastStepTick")
     Click(ScaleX(unfocusX), ScaleY(unfocusY))
     LogToConsole("All strategy steps completed...")
+    endIdleStart := A_TickCount
     Loop {
         if (!RunningStrategy)
             return
+        ; The match-end screen is normally caught by the watchdog; this only fires if it never was.
+        if (A_TickCount - endIdleStart > 2700000) {
+            LogToConsole("The match did not end 45 minutes after the last step, rejoining...", true)
+            try IniWrite(1, StateFile, "State", "ForceRobloxRestart")
+            SafeReload()
+            return
+        }
         canUseAbility := true
         LastOpenedTowerID := ""
         if (!_WaitCancellable(3000, () => !RunningStrategy))
@@ -9861,7 +9877,8 @@ _RenderOverlayNow(*) {
 }
 
 LogToConsole(text, SendWebhookInstantly := false, flush := true) {
-    global DebugConsole, LogLines, OverlayHWND, WebhookEnabled, WebhookLink, RunningStrategy, AutorunStartTime, RestartLock
+    global DebugConsole, LogLines, OverlayHWND, WebhookEnabled, WebhookLink, RunningStrategy, AutorunStartTime, RestartLock, g_LastActivityTick
+    g_LastActivityTick := A_TickCount
 
     time := FormatTime(, "HH:mm:ss")
     formattedText := "[" time "] " text
