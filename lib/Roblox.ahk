@@ -42,6 +42,52 @@ GetRobloxHWND()
 		return 0
 }
 
+; True while any Roblox process (installer, launcher or client) is alive, so a second launch must not be started.
+RobloxProcessesRunning() {
+    for exeName in ["RobloxPlayerInstaller.exe", "RobloxPlayerLauncher.exe", "RobloxPlayerBeta.exe"] {
+        if (ProcessExist(exeName))
+            return true
+    }
+    return false
+}
+
+; Closes the "another RobloxPlayerInstaller is running" style dialogs that pile up when Roblox is launched repeatedly.
+DismissRobloxInstallerErrors() {
+    closed := 0
+    prevHidden := A_DetectHiddenWindows
+    DetectHiddenWindows(false)
+    try {
+        for h in WinGetList("ahk_exe RobloxPlayerInstaller.exe") {
+            txt := ""
+            try txt := WinGetText("ahk_id " h)
+            if (RegExMatch(txt, "i)another|already|running|error|failed")) {
+                try WinClose("ahk_id " h)
+                closed++
+            }
+        }
+    } finally DetectHiddenWindows(prevHidden)
+    return closed
+}
+
+_RobloxIsFullscreen(hwnd) {
+    try {
+        if (WinGetStyle("ahk_id " hwnd) & 0xC00000)
+            return false
+        if (WinGetProcessName("ahk_id " hwnd) != "RobloxPlayerBeta.exe")
+            return false
+        WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " hwnd)
+        hMon := DllCall("User32\MonitorFromWindow", "Ptr", hwnd, "UInt", 2, "Ptr")
+        mi := Buffer(40, 0)
+        NumPut("UInt", 40, mi, 0)
+        if (!hMon || !DllCall("User32\GetMonitorInfoW", "Ptr", hMon, "Ptr", mi))
+            return false
+        mL := NumGet(mi, 4, "Int"), mT := NumGet(mi, 8, "Int")
+        mR := NumGet(mi, 12, "Int"), mB := NumGet(mi, 16, "Int")
+        return (wx <= mL && wy <= mT && wx + ww >= mR && wy + wh >= mB)
+    }
+    return false
+}
+
 ActivateRoblox()
 {
     hwnd := WinExist("Roblox ahk_exe RobloxPlayerBeta.exe")

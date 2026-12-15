@@ -80,7 +80,7 @@ if (A_PtrSize == 4) {
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.40.0"
+ver := "1.3.41.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3564,6 +3564,9 @@ global ChangelogItems := [
       fix:   "> Optimization Details:`n  • Replaced it with a verified, rollback-safe updater that only downloads changed files and never interrupts a running macro." },
 
     { type: "cat", title: "  ■  BUG FIXES", col: "cEF4444" },
+    { type: "item", cat: "FIX", title: "MANY ROBLOX WINDOWS / FULLSCREEN / PLAYTIME REWARDS STUCK", col: "cEF4444",
+      cause: "> Cause of Bug:`n  • Roblox was launched again while the first launch was still starting, which opened many Roblox processes and `"another RobloxPlayerInstaller is running`" errors. F11 was pressed whenever the window had no title bar, even while it was still loading, which could turn fullscreen on. Playtime rewards were checked on every join and had no time limit, so a reward window that would not close kept the lobby blocked.",
+      fix:   "> Fix Details:`n  • Roblox is only launched when no Roblox process is running; otherwise the macro waits for it (up to 3 minutes), closes leftover installer error windows and relaunches at most twice. Closing Roblox also ends installer leftovers. F11 is only pressed when the window really covers the monitor (checked twice) and never repeated. Reconnects wait between attempts and restart the macro after 8 failures. Playtime rewards respect the check timer, stop after 60 seconds, retry closing the window and fall back to a 2 hour retry." },
     { type: "item", cat: "FIX", title: "CLONE FAILED: NOT ENOUGH CASH", col: "cEF4444",
       cause: "> Cause of Bug:`n  • When a clone was tried without enough cash, the macro treated it like a normal failure, waited 5 game seconds per try and gave up after a few tries.",
       fix:   "> Fix Details:`n  • It now waits for the money (checking every 1.5 s while auto chain and abilities keep running) and places the clone as soon as it can afford it. The wait stops after 3 minutes so the rest of the strategy is never blocked for good." },
@@ -7065,9 +7068,18 @@ RunRoblox(doReload := true, cancelFn := 0) {
     PlaceID := "3260590327"
     g_ResetPopupsNotNow := true
 
+    launchRound := 0
     Loop {
         if (cancelFn && cancelFn())
             return false
+        launchRound++
+        if (launchRound > 4) {
+            LogToConsole("Roblox keeps failing to load, giving up this attempt.", true)
+            CloseRoblox()
+            if (doReload)
+                SafeReload()
+            return false
+        }
 
         DeepLink := "roblox://placeID=" PlaceID
         if ((UseVipServer = "1" || UseVipServer = 1) && VipLink != "") {
@@ -7078,9 +7090,19 @@ RunRoblox(doReload := true, cancelFn := 0) {
             }
         }
 
-        Run(DeepLink)
+        ; Launch only when nothing Roblox-related is alive; a second launch while the installer runs spawns error dialogs.
+        lastLaunch := 0
+        if (GetRobloxHWND()) {
+            LogToConsole("Roblox is already open, not launching another one.", false, false)
+        } else if (RobloxProcessesRunning()) {
+            LogToConsole("Roblox is already starting, waiting for it...", false, false)
+        } else {
+            Run(DeepLink)
+            lastLaunch := A_TickCount
+        }
         robloxopened := false
-        Loop 60 {
+        relaunches := 0
+        Loop 180 {
             if (cancelFn && cancelFn())
                 return false
             if WinExist("Roblox ahk_exe RobloxPlayerBeta.exe") {
@@ -7091,15 +7113,25 @@ RunRoblox(doReload := true, cancelFn := 0) {
                 robloxopened := true
                 break
             }
+            if (Mod(A_Index, 3) = 0)
+                DismissRobloxInstallerErrors()
+            ; Only relaunch when the launcher died without producing a window.
+            if (!RobloxProcessesRunning() && relaunches < 2 && A_TickCount - lastLaunch > 20000) {
+                relaunches++
+                Run(DeepLink)
+                lastLaunch := A_TickCount
+            }
 
             if (!_WaitCancellable(1000, cancelFn))
                 return false
         }
-        if (!robloxopened && doReload) {
-            LogToConsole("Roblox not started after 1 minute! Reloading...", true)
-            SafeReload()
-            return false
-        } else if (!robloxopened && !doReload) {
+        if (!robloxopened) {
+            LogToConsole("Roblox did not open in time, closing leftover Roblox processes.", true)
+            CloseRoblox()
+            if (doReload) {
+                SafeReload()
+                return false
+            }
             return false
         }
         if (cancelFn && cancelFn())
@@ -7125,7 +7157,7 @@ RunRoblox(doReload := true, cancelFn := 0) {
             }
             ActivateRoblox()
 
-            if (A_TickCount - startTime > 60000) {
+            if (A_TickCount - startTime > 90000) {
                 if (doReload) {
                     SafeReload()
                     return false
@@ -7172,15 +7204,22 @@ ExitFullScreen() {
     hwnd := GetRobloxHWND()
     if (!hwnd)
         return
-    ActivateRoblox()
     try {
-        style := WinGetStyle("ahk_id " hwnd)
-        if !(style & 0xC00000) {
-            SendEvent("{F11}")
-            Sleep(500)
-        }
-        WinRestore("ahk_id " hwnd)
+        if (WinGetMinMax("ahk_id " hwnd) = -1)
+            WinRestore("ahk_id " hwnd)
     }
+    ; F11 toggles, so it is only pressed when the window really covers the monitor without a title bar (confirmed twice).
+    if (_RobloxIsFullscreen(hwnd)) {
+        Sleep(400)
+        if (_RobloxIsFullscreen(hwnd)) {
+            ActivateRoblox()
+            SendEvent("{F11}")
+            Sleep(700)
+            if (_RobloxIsFullscreen(hwnd))
+                LogToConsole("Roblox is still fullscreen after F11. Press F11 manually if needed.", false, false)
+        }
+    }
+    try WinRestore("ahk_id " hwnd)
     ActivateRoblox()
 }
 
@@ -7205,8 +7244,9 @@ CloseRoblox() {
 			Sleep 100
 	}
 	
-	if (ProcessExist("RobloxPlayerBeta.exe") || ProcessExist("RobloxPlayerLauncher.exe") || ProcessExist("RobloxCrashHandler.exe") || GetRobloxHWND()) {
-		for exeName in ["RobloxPlayerBeta.exe", "RobloxPlayerLauncher.exe", "RobloxCrashHandler.exe"] {
+	DismissRobloxInstallerErrors()
+	if (RobloxProcessesRunning() || ProcessExist("RobloxCrashHandler.exe") || GetRobloxHWND()) {
+		for exeName in ["RobloxPlayerBeta.exe", "RobloxPlayerLauncher.exe", "RobloxPlayerInstaller.exe", "RobloxCrashHandler.exe"] {
 			killDeadline := A_TickCount + 5000
 			while ((p := ProcessExist(exeName)) && A_TickCount < killDeadline) {
 				try ProcessClose(p)
@@ -7299,7 +7339,7 @@ JoinGame() {
         res := AdvancedImageSearch("Resources\Play.png", x1, y1, x2, y2)
         if (res.status == "success" && res.score > 0.65) {
             ActivateRoblox()
-            if (CollectPlaytimeRewards = "1" || CollectPlaytimeRewards = 1) {
+            if ((CollectPlaytimeRewards = "1" || CollectPlaytimeRewards = 1) && CheckDailyRewardTime()) {
                 if (claimPlaytimeRewards()) {
                     getRobloxPos(,, &w, &h)
                     x1 := Round(w * 0.25)
@@ -7307,6 +7347,11 @@ JoinGame() {
                     x2 := Round(w * 0.75)
                     y2 := Round(h * 0.34)
                     resFresh := AdvancedImageSearch("Resources\Play.png", x1, y1, x2, y2)
+                    if (!(resFresh.status == "success" && resFresh.score > 0.65)) {
+                        ; A reward window still covering the lobby hides the Play button.
+                        _CloseRewardModal()
+                        resFresh := AdvancedImageSearch("Resources\Play.png", x1, y1, x2, y2)
+                    }
                     if (resFresh.status == "success" && resFresh.score > 0.65) {
                         res := resFresh
                     }
@@ -9011,6 +9056,13 @@ TryReconnect() {
         KillSubmacros()
         CloseRoblox()
         if (RunRoblox(false) == false) {
+            if (attempts >= 8) {
+                LogToConsole("Reconnect keeps failing, restarting the macro...", true)
+                SafeReload()
+                return
+            }
+            if (!_WaitCancellable(3000, () => !RunningStrategy))
+                return
             continue
         } else {
             LogToConsole("Reconnect successful after " attempts " attempts!", true, false)
@@ -10133,8 +10185,8 @@ _TryClaimOpenPlaytimeRewards(cancelFn := 0, logProgress := false) {
 }
 
 claimPlaytimeRewards() {
-    global CollectPlaytimeRewards, NextCheckInterval, unfocusX, unfocusY
-    
+    global CollectPlaytimeRewards, NextCheckInterval, unfocusX, unfocusY, RunningStrategy
+
     if (CollectPlaytimeRewards != "1" && CollectPlaytimeRewards != 1) {
         return false
     }
@@ -10176,11 +10228,14 @@ claimPlaytimeRewards() {
     if (!openedMenu) {
         _CloseRewardModal()
         LogToConsole("Failed to claim rewards!", true, false)
+        NextCheckInterval := 7200000
         UpdateDailyRewardTime()
         return true
     }
 
-    _TryClaimOpenPlaytimeRewards()
+    ; The claim phase is bounded so a misdetected window can never hold the macro in the lobby.
+    claimDeadline := A_TickCount + 60000
+    _TryClaimOpenPlaytimeRewards(() => (!RunningStrategy || A_TickCount > claimDeadline))
 
     Sleep(800)
 
@@ -10217,7 +10272,11 @@ claimPlaytimeRewards() {
         NextCheckInterval := 7200000
     }
 
-    _CloseRewardModal()
+    Loop 3 {
+        if (_CloseRewardModal())
+            break
+        Sleep(400)
+    }
     UpdateDailyRewardTime()
     return true
 }
