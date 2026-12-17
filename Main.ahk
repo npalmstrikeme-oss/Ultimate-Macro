@@ -80,7 +80,7 @@ if (A_PtrSize == 4) {
 #Include lib\Party.ahk
 #Include lib\Updater.ahk
 #Include lib\Lock.ahk
-ver := "1.3.42.0"
+ver := "1.3.43.0"
 
 A_MaxHotkeysPerInterval := 9999
 
@@ -3482,6 +3482,9 @@ ChildGui.BackColor := "0E0E11"
 
 global ChangelogItems := [
     { type: "cat", title: "  ■  NEW FEATURES", col: "c3A86FF" },
+    { type: "item", cat: "FEATURE", title: "LOGIN REWARDS AUTO CLAIM", col: "c3A86FF",
+      cause: "> Reason for Change:`n  • The Login Rewards window opens every time you join and had to be closed by hand.",
+      fix:   "> Feature Details:`n  • The macro detects the Login Rewards window while joining, claims what is available and presses its Close button. An optional Resources\LoginClaim.png is used for the claim button when present; otherwise the Claim images and the text CLAIM are used." },
     { type: "item", cat: "FEATURE", title: "ABILITIES (CTRL+A) AND SAFETY CHECKS", col: "c3A86FF",
       cause: "> Reason for Change:`n  • Tower abilities could not be recorded, input could reach other windows, and strategies could place more towers than the game allows.",
       fix:   "> Feature Details:`n  • Ctrl+A while recording records a UseAbility step (you pick the ability; the point is kept for aimed abilities). Ability keys are asked once. A focus guard keeps input going to Roblox only. The Setup tab (was Tutorial) has a Re-enforcements level, and the macro warns when a strategy keeps more towers placed than the limit." },
@@ -7200,6 +7203,8 @@ RunRoblox(doReload := true, cancelFn := 0) {
             }
             getRobloxPos(,,&w,&h)
             if (w >= 200 && h >= 200) {
+                if (RunningStrategy)
+                    ClaimLoginRewards()
                 res0 := AdvancedImageSearch("Resources/Play.png", Round(w * 0.25), Round(h * 0.66), Round(w * 0.75), Round(h * 0.34))
                 if (res0.status = "success" && res0.score > 0.65) {
                     break
@@ -7353,6 +7358,14 @@ JoinGame() {
         y2 := Round(h * 0.34)
         
         res := AdvancedImageSearch("Resources\Play.png", x1, y1, x2, y2)
+        if (ClaimLoginRewards()) {
+            getRobloxPos(,, &w, &h)
+            x1 := Round(w * 0.25)
+            y1 := Round(h * 0.66)
+            x2 := Round(w * 0.75)
+            y2 := Round(h * 0.34)
+            res := AdvancedImageSearch("Resources\Play.png", x1, y1, x2, y2)
+        }
         if (res.status == "success" && res.score > 0.65) {
             ActivateRoblox()
             if ((CollectPlaytimeRewards = "1" || CollectPlaytimeRewards = 1) && CheckDailyRewardTime()) {
@@ -10199,6 +10212,81 @@ _TryClaimOpenPlaytimeRewards(cancelFn := 0, logProgress := false) {
         }
     }
     return claimedCount
+}
+
+; Daily Login Rewards window that opens on every join: claim what is claimable, then press its Close button.
+; Optional Resources\LoginClaim.png is used for the claim button when present; otherwise the Claim images and OCR ("CLAIM") are used.
+ClaimLoginRewards() {
+    global RunningStrategy
+    static lastCheck := 0
+    if (!RunningStrategy || A_TickCount - lastCheck < 1000)
+        return false
+    lastCheck := A_TickCount
+    if (!FileExist("Resources\LoginRewards.png") || !FileExist("Resources\LoginClose.png"))
+        return false
+
+    getRobloxPos(,, &w, &h)
+    if (w < 200 || h < 200)
+        return false
+    title := AdvancedImageSearch("Resources\LoginRewards.png", 0, 0, w, Round(h * 0.6))
+    if (!(title.status == "success" && title.score >= 0.7))
+        return false
+
+    LogToConsole("Login rewards window detected, claiming...", false, false)
+    deadline := A_TickCount + 25000
+    claims := 0
+    closed := false
+    while (RunningStrategy && A_TickCount < deadline) {
+        getRobloxPos(,, &w, &h)
+        titleNow := AdvancedImageSearch("Resources\LoginRewards.png", 0, 0, w, Round(h * 0.6))
+        if (!(titleNow.status == "success" && titleNow.score >= 0.65)) {
+            closed := true
+            break
+        }
+
+        claim := claims < 8 ? _FindLoginClaimButton(w, h) : {found: false}
+        if (claim.found) {
+            claims++
+            ClickRobloxUI(claim.x, claim.y)
+            if (!_WaitCancellable(700, () => !RunningStrategy))
+                return true
+            continue
+        }
+
+        closeBtn := AdvancedImageSearch("Resources\LoginClose.png", 0, 0, w, h)
+        if (closeBtn.status == "success" && closeBtn.score >= 0.7) {
+            ClickRobloxUI(closeBtn.x, closeBtn.y)
+            if (!_WaitCancellable(800, () => !RunningStrategy))
+                return true
+        } else if (!_WaitCancellable(400, () => !RunningStrategy)) {
+            return true
+        }
+    }
+    if (closed)
+        LogToConsole("Login rewards " (claims > 0 ? "claimed (" claims ") and " : "") "closed.", false, false)
+    else if (RunningStrategy)
+        LogToConsole("Could not close the login rewards window in time, continuing.", true, false)
+    return true
+}
+
+_FindLoginClaimButton(w, h) {
+    sx := Round(w * 0.1), sy := Round(h * 0.15), sw := Round(w * 0.8), sh := Round(h * 0.8)
+    imgs := FileExist("Resources\LoginClaim.png") ? ["LoginClaim.png"] : ["claimdailyreward.png", "Claim.png"]
+    for img in imgs {
+        res := AdvancedImageSearch("Resources\" img, sx, sy, sw, sh)
+        if (res.status == "success" && res.score >= 0.7)
+            return {found: true, x: res.x, y: res.y}
+    }
+    try {
+        if (GetRobloxClientOrigin(&ox, &oy)) {
+            ocr := OCR.FromRect(ox + sx, oy + sy, sw, sh, {lang: GetOcrLangCode(), scale: 1.2})
+            for word in ocr.Words {
+                if (RegExMatch(Trim(word.Text), "i)^CLAIM!?$"))
+                    return {found: true, x: sx + word.x + Round(word.w / 2), y: sy + word.y + Round(word.h / 2)}
+            }
+        }
+    }
+    return {found: false}
 }
 
 claimPlaytimeRewards() {
